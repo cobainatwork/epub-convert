@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using AngleSharp.Html.Parser;
 using EpubVerticalConverter.Core.Convert;
 using EpubVerticalConverter.Core.Css;
@@ -36,6 +37,20 @@ public sealed class ConversionPipeline
             var finalHtml = XhtmlSerializer.ToXhtml(doc);
             File.WriteAllText(docPath, finalHtml);
             foreach (var ch in doc.Body!.TextContent) usedChars.Add(ch);
+        }
+
+        // 轉換導覽檔（目錄）：NCX（EPUB2）走 XText、nav（EPUB3）走 XHTML 文字節點
+        if (pkg.NcxPath != null)
+        {
+            progress.Report("轉換目錄…");
+            var ncx = XDocument.Load(pkg.NcxPath);
+            foreach (var t in ncx.DescendantNodes().OfType<XText>())
+                t.Value = conv.Convert(t.Value);
+            ncx.Save(pkg.NcxPath);
+        }
+        if (pkg.NavDocPath != null && !pkg.ContentDocumentPaths.Contains(pkg.NavDocPath))
+        {
+            File.WriteAllText(pkg.NavDocPath, textConv.ConvertHtml(File.ReadAllText(pkg.NavDocPath)));
         }
 
         progress.Report("子集化字型…");

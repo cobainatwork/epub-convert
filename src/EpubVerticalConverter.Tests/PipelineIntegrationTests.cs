@@ -41,6 +41,24 @@ public class PipelineIntegrationTests
     }
 
     [Fact]
+    public void Converts_ncx_navigation_labels_to_traditional()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var epub = MinimalEpub.Create(dir, "<p>简体</p>");   // MinimalEpub 的 toc.ncx 含「简体目录」
+        var outEpub = Path.Combine(dir, "out.epub");
+        new ConversionPipeline(Tools()).Run(epub, outEpub,
+            new ConversionOptions { OutputEpub = true, OutputMobi = false },
+            new Progress<string>(_ => { }));
+
+        using var zip = ZipFile.OpenRead(outEpub);
+        var ncx = zip.Entries.First(e => e.FullName.EndsWith("toc.ncx"));
+        using var r = new StreamReader(ncx.Open());
+        var xml = r.ReadToEnd();
+        Assert.Contains("簡體目錄", xml);          // 已轉繁體
+        Assert.DoesNotContain("简体目录", xml);     // 不再是簡體
+    }
+
+    [Fact]
     public void Pipeline_with_mobi_only_produces_mobi_and_removes_epub()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;

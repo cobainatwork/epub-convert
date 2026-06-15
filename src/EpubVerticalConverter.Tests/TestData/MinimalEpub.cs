@@ -30,9 +30,24 @@ public static class MinimalEpub
               <manifest>
                 <item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>
                 <item id="img1" href="images/p.png" media-type="image/png"/>
+                <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
               </manifest>
-              <spine><itemref idref="c1"/></spine>
+              <spine toc="ncx"><itemref idref="c1"/></spine>
             </package>
+            """);
+        Add(zip, "OEBPS/toc.ncx",
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+              <head/>
+              <docTitle><text>样本</text></docTitle>
+              <navMap>
+                <navPoint id="n1" playOrder="1">
+                  <navLabel><text>简体目录</text></navLabel>
+                  <content src="text/ch1.xhtml"/>
+                </navPoint>
+              </navMap>
+            </ncx>
             """);
         Add(zip, "OEBPS/text/ch1.xhtml",
             $$"""

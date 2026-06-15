@@ -14,9 +14,16 @@ public sealed class EpubPackage : IDisposable
     public XDocument OpfDoc { get; }
     public IReadOnlyList<string> ContentDocumentPaths { get; }
 
-    private EpubPackage(string workDir, string opfPath, XDocument opf, List<string> content)
+    /// <summary>EPUB2 導覽檔 toc.ncx 的絕對路徑（若有）。</summary>
+    public string? NcxPath { get; }
+    /// <summary>EPUB3 導覽檔（manifest properties 含 nav）的絕對路徑（若有）。</summary>
+    public string? NavDocPath { get; }
+
+    private EpubPackage(string workDir, string opfPath, XDocument opf, List<string> content,
+        string? ncxPath, string? navDocPath)
     {
         WorkDir = workDir; OpfPath = opfPath; OpfDoc = opf; ContentDocumentPaths = content;
+        NcxPath = ncxPath; NavDocPath = navDocPath;
     }
 
     public static EpubPackage Load(string epubPath)
@@ -48,10 +55,25 @@ public sealed class EpubPackage : IDisposable
                                   .Where(v => v != null))
         {
             if (items.TryGetValue(idref!, out var it) && it.type == "application/xhtml+xml")
-                content.Add(Path.GetFullPath(Path.Combine(opfDir, it.href.Replace('/', Path.DirectorySeparatorChar))));
+                content.Add(Abs(opfDir, it.href));
         }
-        return new EpubPackage(work, opfPath, opf, content);
+
+        // NCX 導覽檔（EPUB2）：manifest 內 media-type 為 application/x-dtbncx+xml 的項目
+        var ncxItem = opf.Descendants(Opf + "item")
+            .FirstOrDefault(i => (string?)i.Attribute("media-type") == "application/x-dtbncx+xml");
+        var ncxPath = ncxItem == null ? null : Abs(opfDir, ncxItem.Attribute("href")!.Value);
+
+        // nav 導覽檔（EPUB3）：manifest 內 properties 含 nav 的項目
+        var navItem = opf.Descendants(Opf + "item")
+            .FirstOrDefault(i => ((string?)i.Attribute("properties") ?? "")
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("nav"));
+        var navPath = navItem == null ? null : Abs(opfDir, navItem.Attribute("href")!.Value);
+
+        return new EpubPackage(work, opfPath, opf, content, ncxPath, navPath);
     }
+
+    private static string Abs(string opfDir, string href) =>
+        Path.GetFullPath(Path.Combine(opfDir, href.Replace('/', Path.DirectorySeparatorChar)));
 
     /// <summary>把資源寫入 OPF 同層目錄並加入 manifest。回傳寫入檔的絕對路徑。</summary>
     public string AddResource(string fileName, byte[] data, string mediaType, string id)
