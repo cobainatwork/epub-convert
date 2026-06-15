@@ -23,6 +23,13 @@
   </ItemGroup>
 
 
+  <ItemGroup>
+    <None Include="..\..\assets\**\*">
+      <Link>assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
   <!-- opencc-data 資料夾（含設定檔與字典）複製到輸出的 opencc-data\ 子目錄 -->
   <ItemGroup>
     <None Include="..\..\opencc-data\**\*">
