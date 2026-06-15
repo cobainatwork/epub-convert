@@ -1,6 +1,4 @@
-using AngleSharp;
 using AngleSharp.Html.Parser;
-using AngleSharp.Xhtml;
 using EpubVerticalConverter.Core.Convert;
 using EpubVerticalConverter.Core.Css;
 using EpubVerticalConverter.Core.Epub;
@@ -35,7 +33,7 @@ public sealed class ConversionPipeline
             var converted = textConv.ConvertHtml(File.ReadAllText(docPath));
             var doc = parser.ParseDocument(converted);
             punct.Normalize(doc.Body!);
-            var finalHtml = doc.ToHtml(XhtmlMarkupFormatter.Instance);
+            var finalHtml = XhtmlSerializer.ToXhtml(doc);
             File.WriteAllText(docPath, finalHtml);
             foreach (var ch in doc.Body!.TextContent) usedChars.Add(ch);
         }

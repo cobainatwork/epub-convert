@@ -27,12 +27,14 @@ public sealed class MobiExporter
         psi.ArgumentList.Add("-o");
         psi.ArgumentList.Add(outName);
 
+        var mobiPath = Path.Combine(Path.GetDirectoryName(epubPath)!, outName);
+        if (File.Exists(mobiPath)) File.Delete(mobiPath);
+
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEnd();
         var stderr = p.StandardError.ReadToEnd();
         p.WaitForExit();
 
-        var mobiPath = Path.Combine(Path.GetDirectoryName(epubPath)!, outName);
         // kindlegen 對警告回傳 exit 1 但仍產出檔案；僅在「無輸出檔」時視為失敗
         if (!File.Exists(mobiPath))
             throw new InvalidOperationException(

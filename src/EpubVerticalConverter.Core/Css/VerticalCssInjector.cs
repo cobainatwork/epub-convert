@@ -1,7 +1,6 @@
 using System.Xml.Linq;
-using AngleSharp;
 using AngleSharp.Html.Parser;
-using AngleSharp.Xhtml;
+using EpubVerticalConverter.Core.Convert;
 using EpubVerticalConverter.Core.Epub;
 
 namespace EpubVerticalConverter.Core.Css;
@@ -71,7 +70,7 @@ public sealed class VerticalCssInjector
             link.SetAttribute("type", "text/css");
             link.SetAttribute("href", href);
             head.AppendChild(link);
-            File.WriteAllText(docPath, doc.ToHtml(XhtmlMarkupFormatter.Instance));
+            File.WriteAllText(docPath, XhtmlSerializer.ToXhtml(doc));
         }
     }
 }

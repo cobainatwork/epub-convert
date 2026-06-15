@@ -1,7 +1,5 @@
-using AngleSharp;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
-using AngleSharp.Xhtml;
 
 namespace EpubVerticalConverter.Core.Convert;
 
@@ -19,7 +17,7 @@ public sealed class TextConverter
         var parser = new HtmlParser();
         var doc = parser.ParseDocument(xhtml);
         WalkAndConvert(doc.DocumentElement);
-        return doc.ToHtml(XhtmlMarkupFormatter.Instance);
+        return XhtmlSerializer.ToXhtml(doc);
     }
 
     private void WalkAndConvert(INode node)

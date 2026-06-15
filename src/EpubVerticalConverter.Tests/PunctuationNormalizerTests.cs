@@ -1,4 +1,4 @@
-﻿using AngleSharp.Html.Parser;
+using AngleSharp.Html.Parser;
 using EpubVerticalConverter.Core.Convert;
 using Xunit;
 
@@ -21,7 +21,7 @@ public class PunctuationNormalizerTests
     [Fact]
     public void Keeps_apostrophe_between_latin_letters()
     {
-        Assert.Equal("don’t", Run("don’t", fullWidth: false, tcy: false));
+        Assert.Equal("don't", Run("don't", fullWidth: false, tcy: false));
     }
 
     [Fact]
@@ -70,5 +70,12 @@ public class PunctuationNormalizerTests
         // 若沒跳過，逗號鄰接 CJK 會被轉全形；跳過則原樣保留
         Assert.Equal("<script>你好,世界</script>", Run("<script>你好,世界</script>", tcy:false, quotes:false));
         Assert.Equal("<style>“x”</style>", Run("<style>“x”</style>", fullWidth:false, tcy:false));
+    }
+
+    [Fact]
+    public void Does_not_wrap_decimal_or_thousands_digits()
+    {
+        Assert.Equal("3.14", Run("3.14", fullWidth:false, quotes:false));
+        Assert.Equal("1,000", Run("1,000", fullWidth:false, quotes:false));
     }
 }
