@@ -13,8 +13,8 @@ public class PipelineIntegrationTests
             OpenCcConfigPath: Path.Combine(bin, "opencc-data", "s2twp_jieba.json"),
             HbSubsetExePath:  Path.Combine(bin, "assets", "hb-subset", "hb-subset.exe"),
             KindleGenExePath: Path.Combine(root, "kindlegen.exe"),
-            SerifFontPath:    Path.Combine(bin, "assets", "fonts", "NotoSerifCJKtc-Regular.otf"),
-            SansFontPath:     Path.Combine(bin, "assets", "fonts", "NotoSansCJKtc-Regular.otf"));
+            SerifFontPath:    Path.Combine(bin, "assets", "fonts", "NotoSerifCJKtc-Regular.ttf"),
+            SansFontPath:     Path.Combine(bin, "assets", "fonts", "NotoSansCJKtc-Regular.ttf"));
     }
 
     [Fact]
@@ -30,7 +30,7 @@ public class PipelineIntegrationTests
         using var zip = ZipFile.OpenRead(outEpub);
         Assert.Equal("mimetype", zip.Entries[0].FullName);
         Assert.Contains(zip.Entries, e => e.FullName.EndsWith("vertical.css"));
-        Assert.Contains(zip.Entries, e => e.FullName.EndsWith("embedded.otf"));
+        Assert.Contains(zip.Entries, e => e.FullName.EndsWith("embedded.ttf"));
 
         var ch1 = zip.Entries.First(e => e.FullName.EndsWith("ch1.xhtml"));
         using var r = new StreamReader(ch1.Open());

@@ -12,7 +12,7 @@ public class VerticalCssInjectorTests
         var dir = Directory.CreateTempSubdirectory().FullName;
         using var pkg = EpubPackage.Load(MinimalEpub.Create(dir));
 
-        new VerticalCssInjector().Apply(pkg, fontFileName: "embedded.otf");
+        new VerticalCssInjector().Apply(pkg, fontFileName: "embedded.ttf");
 
         var opf = XDocument.Load(pkg.OpfPath);
         XNamespace o = "http://www.idpf.org/2007/opf";
@@ -25,6 +25,6 @@ public class VerticalCssInjectorTests
         Assert.Contains("vertical.css", html);
         var css = File.ReadAllText(Path.Combine(Path.GetDirectoryName(pkg.OpfPath)!, "vertical.css"));
         Assert.Contains("writing-mode: vertical-rl", css);
-        Assert.Contains("embedded.otf", css);
+        Assert.Contains("embedded.ttf", css);
     }
 }

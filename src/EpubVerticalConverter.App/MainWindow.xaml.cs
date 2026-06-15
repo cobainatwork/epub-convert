@@ -18,8 +18,8 @@ public partial class MainWindow : Window
         OpenCcConfigPath: Path.Combine(Base, "opencc-data", "s2twp_jieba.json"),
         HbSubsetExePath:  Path.Combine(Base, "assets", "hb-subset", "hb-subset.exe"),
         KindleGenExePath: Path.Combine(Base, "kindlegen.exe"),
-        SerifFontPath:    Path.Combine(Base, "assets", "fonts", "NotoSerifCJKtc-Regular.otf"),
-        SansFontPath:     Path.Combine(Base, "assets", "fonts", "NotoSansCJKtc-Regular.otf"));
+        SerifFontPath:    Path.Combine(Base, "assets", "fonts", "NotoSerifCJKtc-Regular.ttf"),
+        SansFontPath:     Path.Combine(Base, "assets", "fonts", "NotoSansCJKtc-Regular.ttf"));
 
     private void OnDragOver(object s, DragEventArgs e)
     {

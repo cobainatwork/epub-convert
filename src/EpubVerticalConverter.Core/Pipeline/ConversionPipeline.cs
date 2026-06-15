@@ -75,11 +75,11 @@ public sealed class ConversionPipeline
         progress.Report("子集化字型…");
         var srcFont = opts.Font == FontChoice.Serif ? _tools.SerifFontPath : _tools.SansFontPath;
         var subset = new FontSubsetter(_tools.HbSubsetExePath).Subset(srcFont, usedChars);
-        pkg.AddResource("embedded.otf", subset, "font/otf", "embeddedfont");
+        pkg.AddResource("embedded.ttf", subset, "font/ttf", "embeddedfont");
         pkg.SaveOpf();
 
         progress.Report("注入直排樣式…");
-        new VerticalCssInjector().Apply(pkg, "embedded.otf");
+        new VerticalCssInjector().Apply(pkg, "embedded.ttf");
 
         progress.Report("打包 EPUB…");
         pkg.Save(outputEpub);
