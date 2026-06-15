@@ -16,3 +16,4 @@
 # Tool state directories
 .impeccable/
 .remember/
+.claude/
