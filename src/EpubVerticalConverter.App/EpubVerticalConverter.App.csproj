@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\EpubVerticalConverter.Core\EpubVerticalConverter.Core.csproj" />
@@ -10,6 +10,29 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- opencc-data 設定檔與字典 → opencc-data\ 子目錄（OpenCC 以設定檔目錄解析字典） -->
+    <None Include="..\..\opencc-data\**\*">
+      <Link>opencc-data\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <!-- 原生 DLL 額外複製到輸出根目錄，供 P/Invoke 載入 opencc.dll / opencc-jieba.dll -->
+    <None Include="..\..\opencc-data\*.dll">
+      <Link>%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <!-- 字型與 hb-subset → assets\ 子目錄 -->
+    <None Include="..\..\assets\**\*">
+      <Link>assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <!-- kindlegen.exe → 輸出根目錄 -->
+    <None Include="..\..\kindlegen.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
 
 </Project>
