@@ -31,9 +31,10 @@
 
 - `OpenCCConverter.cs`：OpenCC 1.3.1 的 C# P/Invoke 綁定（namespace `OpenCCSharp`），已可用。
 - `opencc-data\`：x64 原生 DLL、設定檔、字典（含 `s2twp_jieba.json` 與 `jieba_dict\`），已備齊。
-- `kindlegen.exe`：KindleGen v2.9（最後版本），已置於專案目錄，實測可執行、接受 `.epub` 輸入。
-- **尚缺資產**：思源宋體 `NotoSerifCJKtc-Regular.otf`、思源黑體 `NotoSansCJKtc-Regular.otf`（SIL OFL，可免費嵌入），需下載納入。
-- **git**：本專案目前非 git repo，設計文件無法 commit；待使用者決定是否 `git init`。
+- `kindlegen.exe`：KindleGen v2.9（最後版本），已置於專案根目錄，實測可執行、接受 `.epub` 輸入。
+- `assets\fonts\`：思源宋體 `NotoSerifCJKtc-Regular.otf`（24.5 MB）、思源黑體 `NotoSansCJKtc-Regular.otf`（16.4 MB），已下載並驗證含完整直排表（SIL OFL，可免費嵌入）。
+- `assets\hb-subset\`：`hb-subset.exe`（HarfBuzz 14.2.1）+ 7 個依賴 DLL（約 6 MB），已下載並實測可子集化、保留直排表。
+- **git**：已 `git init`，初始 commit 已建立。
 - **平台限制**：opencc.dll 為 x64，專案必須 `PlatformTarget=x64`。
 
 ## 3. 系統架構
@@ -41,9 +42,11 @@
 ### 3.1 技術堆疊
 
 - C# WPF 桌面應用（.NET，x64）
-- NuGet：`AngleSharp`（XHTML 解析）、`HarfBuzzSharp`（字型子集化）
+- NuGet：`AngleSharp`（XHTML 解析）
 - 既有 OpenCC kit（P/Invoke）
-- 外部執行檔：kindlegen.exe（子行程呼叫）
+- 隨附外部執行檔（皆子行程呼叫，零安裝）：
+  - `kindlegen.exe`（KindleGen v2.9，MOBI 輸出）
+  - `hb-subset.exe`（HarfBuzz 14.2.1 官方 Windows 二進位，字型子集化；HarfBuzzSharp 受管 API 不提供 subset，故改用 CLI）
 
 ### 3.2 處理管線（資料流）
 
@@ -56,7 +59,7 @@
         → PunctuationNormalizer：標點轉全形（上下文感知）、數字包 tcy span
         → 序列化回 DOM
   → 蒐集全書使用到的字碼（codepoints）
-  → FontSubsetter：HarfBuzz 子集化所選字型（保留 vert/vrt2/vmtx/VORG）→ 嵌入
+  → FontSubsetter：呼叫 hb-subset.exe 子集化所選字型（--layout-features=* 保留 vert/vrt2/vmtx/VORG）→ 嵌入
   → VerticalCssInjector：注入 vertical.css（覆蓋層）+ 改 OPF（spine rtl、primary-writing-mode）
   → EpubPackage.Save：重新打包為直排 EPUB（mimetype 不壓縮置首）
   → （若勾選 MOBI）MobiExporter：呼叫 kindlegen.exe → 直排 MOBI
@@ -72,7 +75,7 @@
 | `EpubPackage` | 解壓、解析 OPF、列舉內文/CSS/字型、重新打包 | `Load/Save/ContentDocuments/Opf/AddResource` | System.IO.Compression |
 | `TextConverter` | 走訪 XHTML 文字節點並轉換，跳過 script/style | `ConvertDocument(dom)` | AngleSharp, OpenCC |
 | `PunctuationNormalizer` | 標點轉全形（上下文感知）、數字包 tcy span | `Normalize(dom)` | AngleSharp |
-| `FontSubsetter` | 子集化字型、保留直排表、嵌入、產生 @font-face | `SubsetAndEmbed(codepoints, font) -> href` | HarfBuzzSharp |
+| `FontSubsetter` | 子集化字型、保留直排表、嵌入、產生 @font-face | `SubsetAndEmbed(codepoints, font) -> href` | hb-subset.exe |
 | `VerticalCssInjector` | 產生並注入 vertical.css、改 OPF spine 與 metadata | `Apply(package, options)` | — |
 | `MobiExporter` | 子行程呼叫 kindlegen.exe | `Convert(epubPath, kindlegenPath) -> mobiPath` | kindlegen.exe |
 | `ConversionPipeline` | 串接上述、回報進度與錯誤 | `Run(input, options, IProgress) -> Result` | 以上各模組 |
@@ -165,8 +168,8 @@ img, svg {                        /* 直排下約束圖片尺寸，避免沿 blo
 
 1. **執行期逐書子集**：先掃全書字碼，只嵌入該書用到的字，體積最小、不缺字。
 2. **代價**：因逐書子集，App 必須隨附完整來源字型（思源宋體＋思源黑體，各約 16 MB）作為子集化來源，安裝包約增加 30 至 40 MB。
-3. **工具**：HarfBuzzSharp 的 hb-subset，純 NuGet、零外部安裝。
-4. **正確性保證**：設定保留 `vert`/`vrt2`/`vmtx`/`VORG`；單元測試斷言輸出字型含這些表，避免標點躺下。
+3. **工具**：隨附 `hb-subset.exe`（HarfBuzz 14.2.1 官方 Windows 二進位 + 7 個依賴 DLL，約 6 MB），以子行程呼叫。命令形如 `hb-subset.exe <font> --text-file=<chars> --layout-features=* --output-file=<out>`。已實測：思源宋體 24.5 MB 子集化至約 19 KB（少量字），輸出保留 `VORG/vert/vrt2/vmtx/vhea`。
+4. **正確性保證**：`--layout-features=*` 保留所有版面特性與直排表；單元測試斷言輸出字型含 `vert`/`vmtx`/`VORG`，避免標點躺下。
 
 ## 6. UI 設計（WPF 單一視窗）
 
@@ -196,7 +199,7 @@ img, svg {                        /* 直排下約束圖片尺寸，避免沿 blo
 - `PunctuationNormalizer`：
   - 標點轉全形上下文規則（CJK 鄰接才轉；`3.14`/`12:30`/`Mr.` 不轉）。
   - 引號配對與巢狀。
-  - tcy 包裹（1 至 3 位包、4 位以上不包）。
+  - tcy 包裹（2 至 4 位包、5 位以上與單一數字不包）。
 - `FontSubsetter`：輸出字型含 `vert`/`vmtx`/`VORG` 表。
 - `VerticalCssInjector`：OPF 正確加上 spine rtl 與 primary-writing-mode、manifest 含新資源。
 
@@ -219,11 +222,14 @@ img, svg {                        /* 直排下約束圖片尺寸，避免沿 blo
 
 ## 10. 專案結構（規劃）
 
+為利於測試（WPF 專案難以單元測試），邏輯放在無 UI 相依的 Core 類別庫，App 僅做 UI。
+
 ```
 epub-convert\
+  EpubVerticalConverter.sln
   src\
-    EpubVerticalConverter\           ← WPF 專案（x64）
-      OpenCCSharp\OpenCCConverter.cs ← 既有，移入
+    EpubVerticalConverter.Core\        ← 類別庫（net8.0，x64）；全部邏輯
+      OpenCCSharp\OpenCCConverter.cs    ← 既有，移入
       Epub\EpubPackage.cs
       Convert\TextConverter.cs
       Convert\PunctuationNormalizer.cs
@@ -231,10 +237,16 @@ epub-convert\
       Css\VerticalCssInjector.cs
       Mobi\MobiExporter.cs
       Pipeline\ConversionPipeline.cs
+      Options\ConversionOptions.cs
+    EpubVerticalConverter.App\          ← WPF（net8.0-windows，x64）；僅 UI
       MainWindow.xaml(.cs)
-    EpubVerticalConverter.Tests\     ← 單元/整合測試
+      App.xaml(.cs)
+    EpubVerticalConverter.Tests\        ← xUnit（net8.0，x64）
   assets\
-    fonts\ NotoSerifCJKtc-Regular.otf, NotoSansCJKtc-Regular.otf
-    kindlegen.exe
-    opencc-data\
+    fonts\  NotoSerifCJKtc-Regular.otf, NotoSansCJKtc-Regular.otf
+    hb-subset\  hb-subset.exe + 7 DLL
+  kindlegen.exe                         ← 專案根目錄（既有）
+  opencc-data\                          ← 既有
 ```
+
+App 建置時，`assets\fonts`、`assets\hb-subset`、`kindlegen.exe`、`opencc-data` 皆以 `CopyToOutputDirectory=PreserveNewest` 複製到輸出目錄。
