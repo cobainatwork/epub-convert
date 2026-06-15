@@ -1,0 +1,58 @@
+using System.IO.Compression;
+using System.Text;
+
+namespace EpubVerticalConverter.Tests.TestData;
+
+/// <summary>產生一個含一個內文檔與一張圖的最小合法 EPUB，回傳檔案路徑。</summary>
+public static class MinimalEpub
+{
+    public static string Create(string dir, string bodyHtml = "<p>简体</p>")
+    {
+        var path = Path.Combine(dir, "sample.epub");
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+
+        Add(zip, "mimetype", "application/epub+zip", CompressionLevel.NoCompression);
+        Add(zip, "META-INF/container.xml",
+            """
+            <?xml version="1.0"?>
+            <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+              <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+            </container>
+            """);
+        Add(zip, "OEBPS/content.opf",
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bid">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:identifier id="bid">urn:uuid:test</dc:identifier>
+                <dc:title>樣本</dc:title><dc:language>zh-Hant</dc:language>
+              </metadata>
+              <manifest>
+                <item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>
+                <item id="img1" href="images/p.png" media-type="image/png"/>
+              </manifest>
+              <spine><itemref idref="c1"/></spine>
+            </package>
+            """);
+        Add(zip, "OEBPS/text/ch1.xhtml",
+            $$"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <!DOCTYPE html>
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>ch1</title></head>
+            <body>{{bodyHtml}}</body></html>
+            """);
+        var png = System.Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMEAYHcuOEAAAAASUVORK5CYII=");
+        var e = zip.CreateEntry("OEBPS/images/p.png");
+        using (var s = e.Open()) s.Write(png);
+        return path;
+    }
+
+    private static void Add(ZipArchive zip, string name, string content,
+        CompressionLevel level = CompressionLevel.Optimal)
+    {
+        var e = zip.CreateEntry(name, level);
+        using var s = e.Open();
+        s.Write(Encoding.UTF8.GetBytes(content));
+    }
+}
