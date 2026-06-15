@@ -59,6 +59,25 @@ public class PipelineIntegrationTests
     }
 
     [Fact]
+    public void Converts_opf_metadata_to_traditional()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var epub = MinimalEpub.Create(dir, "<p>简体</p>");   // metadata 含「简体书名」「简体作者」
+        var outEpub = Path.Combine(dir, "out.epub");
+        new ConversionPipeline(Tools()).Run(epub, outEpub,
+            new ConversionOptions { OutputEpub = true, OutputMobi = false },
+            new Progress<string>(_ => { }));
+
+        using var zip = ZipFile.OpenRead(outEpub);
+        var opf = zip.Entries.First(e => e.FullName.EndsWith("content.opf"));
+        using var r = new StreamReader(opf.Open());
+        var xml = r.ReadToEnd();
+        Assert.Contains("簡體書名", xml);
+        Assert.Contains("簡體作者", xml);
+        Assert.DoesNotContain("简体书名", xml);
+    }
+
+    [Fact]
     public void Pipeline_with_mobi_only_produces_mobi_and_removes_epub()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;

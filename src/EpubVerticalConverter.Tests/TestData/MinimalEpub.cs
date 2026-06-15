@@ -25,7 +25,7 @@ public static class MinimalEpub
             <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bid">
               <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
                 <dc:identifier id="bid">urn:uuid:test</dc:identifier>
-                <dc:title>樣本</dc:title><dc:language>zh-Hant</dc:language>
+                <dc:title>简体书名</dc:title><dc:creator>简体作者</dc:creator><dc:language>zh-Hans</dc:language>
               </metadata>
               <manifest>
                 <item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>

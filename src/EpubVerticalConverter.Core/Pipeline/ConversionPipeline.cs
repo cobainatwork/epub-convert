@@ -28,6 +28,13 @@ public sealed class ConversionPipeline
         var parser = new HtmlParser();
         var usedChars = new HashSet<char>();
 
+        // 轉換 OPF metadata 文字（書名、作者、出版者等）
+        XNamespace opfNs = "http://www.idpf.org/2007/opf";
+        var metadata = pkg.OpfDoc.Descendants(opfNs + "metadata").FirstOrDefault();
+        if (metadata != null)
+            foreach (var t in metadata.DescendantNodes().OfType<XText>())
+                t.Value = conv.Convert(t.Value);
+
         progress.Report("轉換內文…");
         foreach (var docPath in pkg.ContentDocumentPaths)
         {
