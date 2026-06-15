@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using AngleSharp.Dom;
 
 namespace EpubVerticalConverter.Core.Convert;
@@ -28,7 +28,7 @@ public sealed class PunctuationNormalizer
 
         if (_tcy)
             foreach (var text in CollectTextNodes(root))
-                WrapDigits(text);
+                DigitWrapper.Wrap(text);
     }
 
     private static List<IText> CollectTextNodes(INode node)
@@ -76,7 +76,7 @@ public sealed class PunctuationNormalizer
             _ => '\0'
         };
         if (result == '\0') return false;
-        if (c == '’' && IsLatin(prev) && IsLatin(next)) { result = c; return false; }
+        if (c == '’' && IsLatin(prev) && IsLatin(next)) return false;
         return true;
     }
 
@@ -94,5 +94,4 @@ public sealed class PunctuationNormalizer
     private static bool IsDigit(char? c) => c is >= '0' and <= '9';
     private static bool IsCjkCtx(char? c) => c.HasValue && Cjk.IsCjk(c.Value);
 
-    private void WrapDigits(IText text) => DigitWrapper.Wrap(text);
 }

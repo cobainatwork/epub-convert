@@ -1,4 +1,4 @@
-using AngleSharp.Html.Parser;
+﻿using AngleSharp.Html.Parser;
 using EpubVerticalConverter.Core.Convert;
 using Xunit;
 
@@ -43,5 +43,32 @@ public class PunctuationNormalizerTests
         Assert.Equal("你好，世界！", Run("你好,世界!", tcy: false, quotes: false));
         Assert.Equal("3.14", Run("3.14", tcy: false, quotes: false));
         Assert.Equal("12:30", Run("12:30", tcy: false, quotes: false));
+    }
+
+    [Fact]
+    public void Converts_single_curly_quotes_to_white_corner_brackets()
+    {
+        Assert.Equal("他說『你好』。", Run("他說‘你好’。", fullWidth:false, tcy:false));
+    }
+
+    [Fact]
+    public void Converts_parentheses_to_fullwidth_next_to_cjk()
+    {
+        Assert.Equal("中文（註）", Run("中文(註)", tcy:false, quotes:false));
+    }
+
+    [Fact]
+    public void FullWidth_triggered_by_single_cjk_side()
+    {
+        Assert.Equal("中文，abc", Run("中文,abc", tcy:false, quotes:false));   // 左側 CJK
+        Assert.Equal("abc！中文", Run("abc!中文", tcy:false, quotes:false));   // 右側 CJK
+    }
+
+    [Fact]
+    public void Skips_text_inside_script_and_style()
+    {
+        // 若沒跳過，逗號鄰接 CJK 會被轉全形；跳過則原樣保留
+        Assert.Equal("<script>你好,世界</script>", Run("<script>你好,世界</script>", tcy:false, quotes:false));
+        Assert.Equal("<style>“x”</style>", Run("<style>“x”</style>", fullWidth:false, tcy:false));
     }
 }
