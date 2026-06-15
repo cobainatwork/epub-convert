@@ -22,4 +22,21 @@
     <ProjectReference Include="..\EpubVerticalConverter.Core\EpubVerticalConverter.Core.csproj" />
   </ItemGroup>
 
+
+  <!-- opencc-data 資料夾（含設定檔與字典）複製到輸出的 opencc-data\ 子目錄 -->
+  <ItemGroup>
+    <None Include="..\..\opencc-data\**\*">
+      <Link>opencc-data\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <!-- 原生 DLL 額外複製到輸出根目錄，供 P/Invoke DLL 搜尋路徑找到 -->
+  <ItemGroup>
+    <None Include="..\..\opencc-data\*.dll">
+      <Link>%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>
