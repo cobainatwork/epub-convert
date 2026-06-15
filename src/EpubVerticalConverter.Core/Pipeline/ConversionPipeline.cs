@@ -1,0 +1,60 @@
+using System.Text;
+using AngleSharp;
+using AngleSharp.Html.Parser;
+using AngleSharp.Xhtml;
+using EpubVerticalConverter.Core.Convert;
+using EpubVerticalConverter.Core.Css;
+using EpubVerticalConverter.Core.Epub;
+using EpubVerticalConverter.Core.Fonts;
+using EpubVerticalConverter.Core.Mobi;
+
+namespace EpubVerticalConverter.Core.Pipeline;
+
+/// <summary>串接整個直排轉換流程。</summary>
+public sealed class ConversionPipeline
+{
+    private readonly Toolset _tools;
+    public ConversionPipeline(Toolset tools) => _tools = tools;
+
+    public void Run(string inputEpub, string outputEpub, ConversionOptions opts, IProgress<string> progress)
+    {
+        progress.Report("載入 EPUB…");
+        using var pkg = EpubPackage.Load(inputEpub);
+
+        using var conv = new OpenCcCharConverter(_tools.OpenCcConfigPath);
+        var textConv = new TextConverter(conv);
+        var punct = new PunctuationNormalizer(opts.FullWidthPunctuation, opts.TcyDigits, opts.NormalizeQuotes);
+        var parser = new HtmlParser();
+        var usedChars = new HashSet<char>();
+
+        progress.Report("轉換內文…");
+        foreach (var docPath in pkg.ContentDocumentPaths)
+        {
+            var converted = textConv.ConvertHtml(File.ReadAllText(docPath));
+            var doc = parser.ParseDocument(converted);
+            punct.Normalize(doc.Body!);
+            var finalHtml = doc.ToHtml(XhtmlMarkupFormatter.Instance);
+            File.WriteAllText(docPath, finalHtml);
+            foreach (var ch in doc.Body!.TextContent) usedChars.Add(ch);
+        }
+
+        progress.Report("子集化字型…");
+        var srcFont = opts.Font == FontChoice.Serif ? _tools.SerifFontPath : _tools.SansFontPath;
+        var subset = new FontSubsetter(_tools.HbSubsetExePath).Subset(srcFont, usedChars);
+        pkg.AddResource("embedded.otf", subset, "font/otf", "embeddedfont");
+        pkg.SaveOpf();
+
+        progress.Report("注入直排樣式…");
+        new VerticalCssInjector().Apply(pkg, "embedded.otf");
+
+        progress.Report("打包 EPUB…");
+        pkg.Save(outputEpub);
+
+        if (opts.OutputMobi)
+        {
+            progress.Report("產生 MOBI…");
+            new MobiExporter(_tools.KindleGenExePath).Convert(outputEpub);
+        }
+        progress.Report("完成。");
+    }
+}

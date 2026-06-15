@@ -1,0 +1,53 @@
+using EpubVerticalConverter.Core.Pipeline;
+using EpubVerticalConverter.Tests.TestData;
+using System.IO.Compression;
+using Xunit;
+
+public class PipelineIntegrationTests
+{
+    private static Toolset Tools()
+    {
+        var bin = AppContext.BaseDirectory;
+        var root = Path.GetFullPath(Path.Combine(bin, "..", "..", "..", "..", ".."));
+        return new Toolset(
+            OpenCcConfigPath: Path.Combine(bin, "opencc-data", "s2twp_jieba.json"),
+            HbSubsetExePath:  Path.Combine(bin, "assets", "hb-subset", "hb-subset.exe"),
+            KindleGenExePath: Path.Combine(root, "kindlegen.exe"),
+            SerifFontPath:    Path.Combine(bin, "assets", "fonts", "NotoSerifCJKtc-Regular.otf"),
+            SansFontPath:     Path.Combine(bin, "assets", "fonts", "NotoSansCJKtc-Regular.otf"));
+    }
+
+    [Fact]
+    public void Full_pipeline_produces_vertical_epub()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var epub = MinimalEpub.Create(dir, "<p>他说“简体软件”2024年。</p>");
+        var outEpub = Path.Combine(dir, "out.epub");
+
+        var opts = new ConversionOptions { OutputEpub = true, OutputMobi = false };
+        new ConversionPipeline(Tools()).Run(epub, outEpub, opts, new Progress<string>());
+
+        using var zip = ZipFile.OpenRead(outEpub);
+        Assert.Equal("mimetype", zip.Entries[0].FullName);
+        Assert.Contains(zip.Entries, e => e.FullName.EndsWith("vertical.css"));
+        Assert.Contains(zip.Entries, e => e.FullName.EndsWith("embedded.otf"));
+
+        var ch1 = zip.Entries.First(e => e.FullName.EndsWith("ch1.xhtml"));
+        using var r = new StreamReader(ch1.Open());
+        var html = r.ReadToEnd();
+        Assert.Contains("簡體軟體", html);
+        Assert.Contains("「", html);
+        Assert.Contains("class=\"tcy\">2024", html);
+    }
+
+    [Fact]
+    public void Pipeline_with_mobi_produces_mobi_file()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var epub = MinimalEpub.Create(dir, "<p>简体2024</p>");
+        var outEpub = Path.Combine(dir, "out.epub");
+        new ConversionPipeline(Tools()).Run(epub, outEpub,
+            new ConversionOptions { OutputMobi = true }, new Progress<string>());
+        Assert.True(File.Exists(Path.Combine(dir, "out.mobi")));
+    }
+}
