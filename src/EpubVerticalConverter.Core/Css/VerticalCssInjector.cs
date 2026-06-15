@@ -16,6 +16,7 @@ public sealed class VerticalCssInjector
           -epub-writing-mode: vertical-rl;
           -webkit-writing-mode: vertical-rl;
           writing-mode: vertical-rl !important;
+          -epub-text-orientation: mixed;
           -webkit-text-orientation: mixed;
           text-orientation: mixed;
           line-height: 1.7 !important;
