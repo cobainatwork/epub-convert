@@ -1,0 +1,18 @@
+# .NET build output
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Test results
+[Tt]est[Rr]esults/
+
+# Rider
+.idea/
+
+# Tool state directories
+.impeccable/
+.remember/
