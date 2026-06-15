@@ -25,7 +25,7 @@ public class PipelineIntegrationTests
         var outEpub = Path.Combine(dir, "out.epub");
 
         var opts = new ConversionOptions { OutputEpub = true, OutputMobi = false };
-        new ConversionPipeline(Tools()).Run(epub, outEpub, opts, new Progress<string>());
+        new ConversionPipeline(Tools()).Run(epub, outEpub, opts, new Progress<string>(_ => { }));
 
         using var zip = ZipFile.OpenRead(outEpub);
         Assert.Equal("mimetype", zip.Entries[0].FullName);
@@ -41,13 +41,15 @@ public class PipelineIntegrationTests
     }
 
     [Fact]
-    public void Pipeline_with_mobi_produces_mobi_file()
+    public void Pipeline_with_mobi_only_produces_mobi_and_removes_epub()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;
         var epub = MinimalEpub.Create(dir, "<p>简体2024</p>");
         var outEpub = Path.Combine(dir, "out.epub");
         new ConversionPipeline(Tools()).Run(epub, outEpub,
-            new ConversionOptions { OutputMobi = true }, new Progress<string>());
+            new ConversionOptions { OutputMobi = true, OutputEpub = false },
+            new Progress<string>(_ => { }));
         Assert.True(File.Exists(Path.Combine(dir, "out.mobi")));
+        Assert.False(File.Exists(outEpub));   // 中繼 EPUB 已刪除
     }
 }

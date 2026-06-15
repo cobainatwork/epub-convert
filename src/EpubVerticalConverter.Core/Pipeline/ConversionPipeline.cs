@@ -1,4 +1,3 @@
-using System.Text;
 using AngleSharp;
 using AngleSharp.Html.Parser;
 using AngleSharp.Xhtml;
@@ -18,6 +17,9 @@ public sealed class ConversionPipeline
 
     public void Run(string inputEpub, string outputEpub, ConversionOptions opts, IProgress<string> progress)
     {
+        if (!opts.OutputEpub && !opts.OutputMobi)
+            throw new ArgumentException("至少須選取一種輸出格式（OutputEpub 或 OutputMobi）。");
+
         progress.Report("載入 EPUB…");
         using var pkg = EpubPackage.Load(inputEpub);
 
@@ -54,6 +56,8 @@ public sealed class ConversionPipeline
         {
             progress.Report("產生 MOBI…");
             new MobiExporter(_tools.KindleGenExePath).Convert(outputEpub);
+            if (!opts.OutputEpub)
+                File.Delete(outputEpub);
         }
         progress.Report("完成。");
     }
