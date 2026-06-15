@@ -56,6 +56,18 @@ public class TextConverterTests
     }
 
     [Fact]
+    public void Converts_display_attributes_and_normalizes_lang()
+    {
+        var input = "<html lang=\"zh-CN\"><body><img src=\"a.jpg\" alt=\"简体\" /><p title=\"简体\">x</p></body></html>";
+        var output = Run(input);
+        Assert.Contains("alt=\"簡體\"", output);
+        Assert.Contains("title=\"簡體\"", output);
+        Assert.Contains("src=\"a.jpg\"", output);     // 結構屬性不動
+        Assert.Contains("lang=\"zh-TW\"", output);    // 語言碼正規化
+        Assert.DoesNotContain("zh-CN", output);
+    }
+
+    [Fact]
     public void Reparsing_output_does_not_swallow_body_into_title()
     {
         // 重現使用者回報：第二次解析時本文被吞進 title、body 變空

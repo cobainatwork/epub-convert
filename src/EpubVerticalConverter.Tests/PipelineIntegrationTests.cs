@@ -78,6 +78,44 @@ public class PipelineIntegrationTests
     }
 
     [Fact]
+    public void Sets_language_zh_tw_and_converts_file_as()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var epub = MinimalEpub.Create(dir, "<p>简体</p>");
+        var outEpub = Path.Combine(dir, "out.epub");
+        new ConversionPipeline(Tools()).Run(epub, outEpub,
+            new ConversionOptions { OutputEpub = true, OutputMobi = false },
+            new Progress<string>(_ => { }));
+
+        using var zip = ZipFile.OpenRead(outEpub);
+        var opf = zip.Entries.First(e => e.FullName.EndsWith("content.opf"));
+        using var r = new StreamReader(opf.Open());
+        var xml = r.ReadToEnd();
+        Assert.Contains("zh-TW", xml);
+        Assert.DoesNotContain("zh-Hans", xml);
+        Assert.Contains("簡體作者排序", xml);        // file-as 排序鍵已轉繁
+        Assert.DoesNotContain("简体作者排序", xml);
+    }
+
+    [Fact]
+    public void Converts_chinese_in_css_files()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var epub = MinimalEpub.Create(dir, "<p>简体</p>");   // MinimalEpub 含 style.css「简体注释」
+        var outEpub = Path.Combine(dir, "out.epub");
+        new ConversionPipeline(Tools()).Run(epub, outEpub,
+            new ConversionOptions { OutputEpub = true, OutputMobi = false },
+            new Progress<string>(_ => { }));
+
+        using var zip = ZipFile.OpenRead(outEpub);
+        var css = zip.Entries.First(e => e.FullName.EndsWith("style.css"));
+        using var r = new StreamReader(css.Open());
+        var text = r.ReadToEnd();
+        Assert.Contains("簡體註釋", text);
+        Assert.DoesNotContain("简体注释", text);
+    }
+
+    [Fact]
     public void Pipeline_with_mobi_only_produces_mobi_and_removes_epub()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;

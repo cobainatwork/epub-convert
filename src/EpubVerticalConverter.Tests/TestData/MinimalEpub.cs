@@ -22,15 +22,16 @@ public static class MinimalEpub
         Add(zip, "OEBPS/content.opf",
             """
             <?xml version="1.0" encoding="utf-8"?>
-            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bid">
+            <package xmlns="http://www.idpf.org/2007/opf" xmlns:opf="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bid">
               <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
                 <dc:identifier id="bid">urn:uuid:test</dc:identifier>
-                <dc:title>简体书名</dc:title><dc:creator>简体作者</dc:creator><dc:language>zh-Hans</dc:language>
+                <dc:title>简体书名</dc:title><dc:creator opf:file-as="简体作者排序">简体作者</dc:creator><dc:language>zh-Hans</dc:language>
               </metadata>
               <manifest>
                 <item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>
                 <item id="img1" href="images/p.png" media-type="image/png"/>
                 <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+                <item id="css1" href="style.css" media-type="text/css"/>
               </manifest>
               <spine toc="ncx"><itemref idref="c1"/></spine>
             </package>
@@ -53,9 +54,10 @@ public static class MinimalEpub
             $$"""
             <?xml version="1.0" encoding="utf-8"?>
             <!DOCTYPE html>
-            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>ch1</title></head>
+            <html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN" xml:lang="zh-CN"><head><title>ch1</title></head>
             <body>{{bodyHtml}}</body></html>
             """);
+        Add(zip, "OEBPS/style.css", "/* 简体注释 */\nbody { line-height: 1.5; }\n");
         var png = System.Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMEAYHcuOEAAAAASUVORK5CYII=");
         var e = zip.CreateEntry("OEBPS/images/p.png");

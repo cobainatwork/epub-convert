@@ -28,12 +28,24 @@ public sealed class ConversionPipeline
         var parser = new HtmlParser();
         var usedChars = new HashSet<char>();
 
-        // 轉換 OPF metadata 文字（書名、作者、出版者等）
+        // 轉換 OPF metadata：文字（書名、作者、出版者等）、file-as 排序鍵，並把語言設為 zh-TW
         XNamespace opfNs = "http://www.idpf.org/2007/opf";
+        XNamespace dcNs = "http://purl.org/dc/elements/1.1/";
         var metadata = pkg.OpfDoc.Descendants(opfNs + "metadata").FirstOrDefault();
         if (metadata != null)
+        {
             foreach (var t in metadata.DescendantNodes().OfType<XText>())
                 t.Value = conv.Convert(t.Value);
+            foreach (var attr in metadata.Descendants().Attributes()
+                         .Where(a => a.Name.LocalName == "file-as"))
+                attr.Value = conv.Convert(attr.Value);
+            foreach (var lang in metadata.Elements(dcNs + "language"))
+                lang.Value = "zh-TW";
+        }
+
+        // 轉換原書 CSS 內的中文（註解、content 值等）；此時尚未產生 vertical.css
+        foreach (var css in Directory.EnumerateFiles(pkg.WorkDir, "*.css", SearchOption.AllDirectories))
+            File.WriteAllText(css, conv.Convert(File.ReadAllText(css)));
 
         progress.Report("轉換內文…");
         foreach (var docPath in pkg.ContentDocumentPaths)
