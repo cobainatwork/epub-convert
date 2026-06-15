@@ -85,7 +85,7 @@
 
 ### 4.1 直排 CSS（覆蓋層）
 
-產生為 `OEBPS/styles/vertical.css`，注入為每個 XHTML head 的**最後一個** `<link>`，確保等優先序時勝出：
+產生於 OPF 同層（即 `vertical.css`，與 OPF 及 `embedded.otf` 同目錄），注入為每個 XHTML head 的**最後一個** `<link>`（相對路徑，如 `../vertical.css`），確保等優先序時勝出：
 
 ```css
 html {
@@ -109,7 +109,7 @@ img, svg {                        /* 直排下約束圖片尺寸，避免沿 blo
 }
 @font-face {
   font-family: "EmbeddedTC";
-  src: url("../fonts/subset.otf");
+  src: url("embedded.otf");   /* 與 vertical.css 同層 */
 }
 ```
 
