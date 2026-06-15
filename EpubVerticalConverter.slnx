@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EpubVerticalConverter.App/EpubVerticalConverter.App.csproj" />
+    <Project Path="src/EpubVerticalConverter.Core/EpubVerticalConverter.Core.csproj" />
+    <Project Path="src/EpubVerticalConverter.Tests/EpubVerticalConverter.Tests.csproj" />
+  </Folder>
+</Solution>
