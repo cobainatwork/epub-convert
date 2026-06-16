@@ -14,7 +14,8 @@
 ## 需求
 
 - Windows、x64
-- .NET 10 SDK（建置用）／.NET 10 桌面執行階段（執行用；self-contained 發佈則免）
+- 建置：.NET 10 SDK
+- 執行（框架相依發佈或 `dotnet run`）：**.NET Desktop Runtime 10（x64）** — `windowsdesktop-runtime-10.0.x-win-x64.exe`（WPF 需 `Microsoft.WindowsDesktop.App`；非 ASP.NET Core Runtime、非 SDK）。自含發佈則免裝。
 - **kindlegen.exe**：輸出 MOBI 才需要。Amazon 已停止單獨下載，可由 Kindle Previewer 3 取得；放在 exe 同層或經 UI 指定。**本專案不隨附 kindlegen.exe（授權因素）**，請自備。
 
 ## 建置與執行
@@ -26,9 +27,12 @@ dotnet build
 # 直接執行（會自動建置）
 dotnet run --project src\EpubVerticalConverter.App
 
-# 發佈成自含執行檔資料夾（免裝 .NET）
-dotnet publish src\EpubVerticalConverter.App -c Release -r win-x64 --self-contained true -o publish
-# 產物：publish\EpubVerticalConverter.App.exe（連同資產）
+# 發佈（框架相依，目標機需先裝 .NET Desktop Runtime 10 x64；約 80 MB）
+dotnet publish src\EpubVerticalConverter.App -c Release -r win-x64 --self-contained false -o publish
+# 產物：publish\EpubVerticalConverter.App.exe（連同資產，不含 .NET 執行階段）
+
+# 若要免安裝 .NET 的自含版（約 210 MB），改用：
+# dotnet publish src\EpubVerticalConverter.App -c Release -r win-x64 --self-contained true -o publish
 ```
 
 ## 使用
