@@ -98,7 +98,7 @@ namespace OpenCCSharp
         }
 
         /// <summary>取得最後一個錯誤訊息（此函式非執行緒安全）。</summary>
-        public string Error() => Marshal.PtrToStringAnsi(opencc_error());
+        public string Error() => Marshal.PtrToStringAnsi(opencc_error()) ?? string.Empty;
 
         // 跨框架的 UTF-8 指標轉字串（不依賴 Marshal.PtrToStringUTF8，net472 亦可用）
         private static string PtrToStringUtf8(IntPtr ptr)
