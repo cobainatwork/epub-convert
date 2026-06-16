@@ -33,7 +33,11 @@ public sealed class ConversionPipeline
         progress.Report("轉換內文…");
         ConvertMetadata(pkg, conv);
         ConvertStylesheets(pkg, conv);
-        var usedChars = ConvertContentDocuments(pkg, textConv, punct);
+        // 直排時，內文檔在同一輪解析中即注入 vertical.css 連結（避免事後重新解析）
+        var verticalCssPath = opts.Vertical
+            ? Path.Combine(Path.GetDirectoryName(pkg.OpfPath)!, VerticalCssInjector.CssFileName)
+            : null;
+        var usedChars = ConvertContentDocuments(pkg, textConv, punct, verticalCssPath);
 
         progress.Report("轉換目錄…");
         ConvertNavigation(pkg, conv, textConv);
@@ -92,15 +96,18 @@ public sealed class ConversionPipeline
             File.WriteAllText(css, conv.Convert(File.ReadAllText(css)));
     }
 
-    /// <summary>逐一轉換內文 XHTML（簡轉繁＋標點正規化），回傳全書用到的字碼集合（供字型子集化）。</summary>
-    private static HashSet<char> ConvertContentDocuments(EpubPackage pkg, TextConverter textConv, PunctuationNormalizer punct)
+    /// <summary>逐一轉換內文 XHTML（單次解析：簡轉繁＋標點正規化＋直排連結注入），回傳全書用到的字碼集合（供字型子集化）。verticalCssPath 為 null 表示橫排，不注入連結。</summary>
+    private static HashSet<char> ConvertContentDocuments(EpubPackage pkg, TextConverter textConv, PunctuationNormalizer punct, string? verticalCssPath)
     {
         var parser = new HtmlParser();
         var usedChars = new HashSet<char>();
         foreach (var docPath in pkg.ContentDocumentPaths)
         {
-            var doc = parser.ParseDocument(textConv.ConvertHtml(File.ReadAllText(docPath)));
+            var doc = parser.ParseDocument(File.ReadAllText(docPath));
+            textConv.ConvertDocument(doc);
             punct.Normalize(doc.Body!);
+            if (verticalCssPath is not null)
+                VerticalCssInjector.InjectStylesheetLink(doc, PathUtil.RelativeHref(docPath, verticalCssPath));
             File.WriteAllText(docPath, XhtmlSerializer.ToXhtml(doc));
             foreach (var ch in doc.Body!.TextContent) usedChars.Add(ch);
         }
@@ -126,7 +133,7 @@ public sealed class ConversionPipeline
         var srcFont = opts.Font == FontChoice.Serif ? _tools.SerifFontPath : _tools.SansFontPath;
         var subset = new FontSubsetter(_tools.HbSubsetExePath).Subset(srcFont, usedChars);
         pkg.AddResource(EmbeddedFontName, subset, "font/ttf", "embeddedfont");
-        pkg.SaveOpf();
-        new VerticalCssInjector().Apply(pkg, EmbeddedFontName);
+        // WriteCssAndPatchOpf 末尾的 SaveOpf 會一併保存上面加入的字型 manifest 項目
+        new VerticalCssInjector().WriteCssAndPatchOpf(pkg, EmbeddedFontName);
     }
 }

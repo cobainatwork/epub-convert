@@ -35,3 +35,4 @@ logs/
 
 # 發佈壓縮包
 dist/
+relout/

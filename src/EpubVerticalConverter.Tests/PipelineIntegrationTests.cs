@@ -26,6 +26,7 @@ public class PipelineIntegrationTests
         Assert.Contains("簡體軟體", html);
         Assert.Contains("「", html);
         Assert.Contains("class=\"tcy\">2024", html);
+        Assert.Contains("vertical.css", html);   // 內文實際引用直排樣式（管線單次解析時注入）
     }
 
     [Fact]

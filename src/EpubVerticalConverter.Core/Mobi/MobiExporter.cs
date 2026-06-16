@@ -31,9 +31,12 @@ public sealed class MobiExporter
         if (File.Exists(mobiPath)) File.Delete(mobiPath);
 
         using var p = Process.Start(psi)!;
-        var stdout = p.StandardOutput.ReadToEnd();
-        var stderr = p.StandardError.ReadToEnd();
+        // 並行讀取兩個輸出串流，避免其中一個緩衝滿時與我們阻塞讀取另一個形成死鎖
+        var stdoutTask = p.StandardOutput.ReadToEndAsync();
+        var stderrTask = p.StandardError.ReadToEndAsync();
         p.WaitForExit();
+        var stdout = stdoutTask.GetAwaiter().GetResult();
+        var stderr = stderrTask.GetAwaiter().GetResult();
 
         // kindlegen 對警告回傳 exit 1 但仍產出檔案；僅在「無輸出檔」時視為失敗
         if (!File.Exists(mobiPath))

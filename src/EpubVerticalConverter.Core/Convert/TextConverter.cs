@@ -17,15 +17,18 @@ public sealed class TextConverter
 
     public string ConvertHtml(string xhtml)
     {
-        var parser = new HtmlParser();
-        var doc = parser.ParseDocument(xhtml);
-        var root = doc.DocumentElement;
-        if (root != null)
-        {
-            ConvertElementAttributes(root);
-            WalkAndConvert(root);
-        }
+        var doc = new HtmlParser().ParseDocument(xhtml);
+        ConvertDocument(doc);
         return XhtmlSerializer.ToXhtml(doc);
+    }
+
+    /// <summary>就地轉換已解析文件的文字節點、顯示屬性與語言碼（不序列化）。供管線單次解析重用。</summary>
+    public void ConvertDocument(IDocument doc)
+    {
+        var root = doc.DocumentElement;
+        if (root is null) return;
+        ConvertElementAttributes(root);
+        WalkAndConvert(root);
     }
 
     private void WalkAndConvert(INode node)
