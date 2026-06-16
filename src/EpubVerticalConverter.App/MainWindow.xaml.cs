@@ -9,7 +9,7 @@ namespace EpubVerticalConverter.App;
 
 public partial class MainWindow : Window
 {
-    private string? _input;
+    private readonly List<string> _inputs = new();
     private string? _outputDir;
 
     public MainWindow() => InitializeComponent();
@@ -41,23 +41,30 @@ public partial class MainWindow : Window
     {
         SetDropActive(false);
         if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
-            SetInput(files[0]);
+            SetInputs(files);
     }
 
     private void OnBrowse(object s, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog { Filter = "EPUB 檔 (*.epub)|*.epub" };
-        if (dlg.ShowDialog() == true) SetInput(dlg.FileName);
+        var dlg = new OpenFileDialog { Filter = "EPUB 檔 (*.epub)|*.epub", Multiselect = true };
+        if (dlg.ShowDialog() == true) SetInputs(dlg.FileNames);
     }
 
-    private void SetInput(string path)
+    private void SetInputs(IEnumerable<string> paths)
     {
-        if (!path.EndsWith(".epub", StringComparison.OrdinalIgnoreCase))
+        var epubs = paths
+            .Where(p => p.EndsWith(".epub", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (epubs.Count == 0)
         {
-            MessageBox.Show("請選擇 .epub 檔。"); return;
+            MessageBox.Show("請選擇 .epub 檔（可多個）。"); return;
         }
-        _input = path;
-        FileLabel.Text = Path.GetFileName(path);
+        _inputs.Clear();
+        _inputs.AddRange(epubs);
+        FileLabel.Text = _inputs.Count == 1
+            ? Path.GetFileName(_inputs[0])
+            : $"已選 {_inputs.Count} 個檔案";
         FileLabel.Foreground = (Brush)FindResource("Ink");
         FileLabel.FontWeight = FontWeights.SemiBold;
         BtnConvert.IsEnabled = true;
@@ -65,7 +72,7 @@ public partial class MainWindow : Window
 
     private async void OnConvert(object s, RoutedEventArgs e)
     {
-        if (_input is null) return;
+        if (_inputs.Count == 0) return;
         if (ChkEpub.IsChecked != true && ChkMobi.IsChecked != true)
         {
             MessageBox.Show("請至少選一種輸出格式（EPUB 或 MOBI）。"); return;
@@ -83,17 +90,18 @@ public partial class MainWindow : Window
             TcyDigits = ChkTcy.IsChecked == true,
             NormalizeQuotes = ChkQuotes.IsChecked == true,
         };
-        var dir = Path.GetDirectoryName(_input)!;
-        var suffix = opts.Vertical ? ".vertical" : ".horizontal";
-        var outEpub = Path.Combine(dir, Path.GetFileNameWithoutExtension(_input) + suffix + ".epub");
+        var inputs = _inputs.ToList();
+        _outputDir = Path.GetDirectoryName(inputs[0]);
+        var logPath = Path.Combine(Base, "logs", $"convert-{DateTime.Now:yyyyMMdd-HHmmss}.log");
         var progress = new Progress<string>(m => Log.AppendText(m + Environment.NewLine));
 
         try
         {
-            await Task.Run(() => new ConversionPipeline(Tools()).Run(_input, outEpub, opts, progress));
-            _outputDir = dir;
+            var results = await Task.Run(() =>
+                new BatchConverter(Tools()).Run(inputs, opts, progress, logPath));
             BtnOpenFolder.IsEnabled = true;
-            Log.AppendText("輸出完成於：" + dir + Environment.NewLine);
+            var ok = results.Count(r => r.Success);
+            Log.AppendText($"{Environment.NewLine}成功 {ok} / {results.Count}　日誌：{logPath}{Environment.NewLine}");
         }
         catch (Exception ex)
         {

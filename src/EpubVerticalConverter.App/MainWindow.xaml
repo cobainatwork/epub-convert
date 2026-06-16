@@ -30,7 +30,7 @@
                  Stroke="{StaticResource BoxBorder}" StrokeThickness="1.6"
                  StrokeDashArray="5 4" Fill="{StaticResource Surface}"/>
       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-        <TextBlock Text="把簡體 EPUB 拖到這裡" FontSize="16" Foreground="{StaticResource InkSoft}"
+        <TextBlock Text="把簡體 EPUB 拖到這裡（可多檔）" FontSize="16" Foreground="{StaticResource InkSoft}"
                    HorizontalAlignment="Center"/>
         <TextBlock x:Name="FileLabel" Text="尚未選擇檔案" FontSize="13"
                    Foreground="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,7,0,0"/>

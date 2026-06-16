@@ -23,6 +23,9 @@ _debug/
 publish/
 [Pp]ublish/
 
+# 執行期日誌
+logs/
+
 # 測試/產出書檔（版權內容與建置產物，勿上傳）
 *.epub
 *.mobi

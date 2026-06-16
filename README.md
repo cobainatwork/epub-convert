@@ -10,6 +10,8 @@
 - **字型嵌入**：內建思源宋體／黑體，逐書子集化嵌入（保留 `vert`/`vrt2`/`vmtx` 直排字形）。**字型為 TrueType（glyf）輪廓**，Kindle 才能算繪內嵌字型（見「已知限制」）。
 - **直排可選**：不勾「直排」即輸出橫排（跳過直排 CSS／方向／字型嵌入／縱中橫），簡轉繁仍照常。
 - **輸出**：直排 EPUB（純 .NET 產生）＋ 直排 MOBI（經 kindlegen.exe）。
+- **批次處理**：可一次選取／拖入多個 EPUB，逐檔轉換；單檔失敗不中斷其餘。
+- **日誌**：每次轉換寫入執行目錄 `logs\convert-<時間>.log`（含每檔進度與成敗摘要）。
 
 ## 需求
 
@@ -37,9 +39,10 @@ dotnet publish src\EpubVerticalConverter.App -c Release -r win-x64 --self-contai
 
 ## 使用
 
-1. 啟動 App，把簡體 `.epub` 拖入視窗或按「瀏覽」。
+1. 啟動 App，把一個或多個簡體 `.epub` 拖入視窗或按「選擇檔案…」（可多選）。
 2. 勾選輸出格式（EPUB／MOBI）、字型（宋／黑）、直排與標點選項。
-3. 按「開始轉換」，輸出於來源同目錄（`<原名>.vertical.epub` 或 `.horizontal.epub`、`.mobi`）。
+3. 按「開始轉換」，逐檔輸出於各自來源同目錄（`<原名>.vertical.epub` 或 `.horizontal.epub`、`.mobi`）。
+4. 進度與成敗摘要同時寫入執行目錄 `logs\convert-<時間>.log`。
 
 ## 已知限制
 
