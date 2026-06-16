@@ -19,8 +19,12 @@ public sealed class TextConverter
     {
         var parser = new HtmlParser();
         var doc = parser.ParseDocument(xhtml);
-        if (doc.DocumentElement != null) ConvertElementAttributes(doc.DocumentElement);
-        WalkAndConvert(doc.DocumentElement);
+        var root = doc.DocumentElement;
+        if (root != null)
+        {
+            ConvertElementAttributes(root);
+            WalkAndConvert(root);
+        }
         return XhtmlSerializer.ToXhtml(doc);
     }
 

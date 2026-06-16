@@ -18,3 +18,14 @@
 .remember/
 .claude/
 _debug/
+
+# 發佈輸出
+publish/
+[Pp]ublish/
+
+# 測試/產出書檔（版權內容與建置產物，勿上傳）
+*.epub
+*.mobi
+
+# kindlegen.exe（Amazon 專有，使用者自備，勿上傳）
+/kindlegen.exe
