@@ -41,33 +41,45 @@ public partial class MainWindow : Window
     {
         SetDropActive(false);
         if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
-            SetInputs(files);
+            AddInputs(files);
     }
 
     private void OnBrowse(object s, RoutedEventArgs e)
     {
         var dlg = new OpenFileDialog { Filter = "EPUB 檔 (*.epub)|*.epub", Multiselect = true };
-        if (dlg.ShowDialog() == true) SetInputs(dlg.FileNames);
+        if (dlg.ShowDialog() == true) AddInputs(dlg.FileNames);
     }
 
-    private void SetInputs(IEnumerable<string> paths)
+    private void OnClear(object s, RoutedEventArgs e)
     {
-        var epubs = paths
-            .Where(p => p.EndsWith(".epub", StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        _inputs.Clear();
+        RefreshQueue();
+    }
+
+    // 累加進佇列（去重，保留既有），符合「佇列」語意
+    private void AddInputs(IEnumerable<string> paths)
+    {
+        var epubs = paths.Where(p => p.EndsWith(".epub", StringComparison.OrdinalIgnoreCase)).ToList();
         if (epubs.Count == 0)
         {
-            MessageBox.Show("請選擇 .epub 檔（可多個）。"); return;
+            if (_inputs.Count == 0) MessageBox.Show("請選擇 .epub 檔（可多個）。");
+            return;
         }
-        _inputs.Clear();
-        _inputs.AddRange(epubs);
-        FileLabel.Text = _inputs.Count == 1
-            ? Path.GetFileName(_inputs[0])
-            : $"已選 {_inputs.Count} 個檔案";
-        FileLabel.Foreground = (Brush)FindResource("Ink");
-        FileLabel.FontWeight = FontWeights.SemiBold;
-        BtnConvert.IsEnabled = true;
+        foreach (var p in epubs)
+            if (!_inputs.Any(x => string.Equals(x, p, StringComparison.OrdinalIgnoreCase)))
+                _inputs.Add(p);
+        RefreshQueue();
+    }
+
+    private void RefreshQueue()
+    {
+        FileList.ItemsSource = null;
+        FileList.ItemsSource = _inputs.Select(p => Path.GetFileName(p) ?? p).ToList();
+        FileCount.Text = $"共 {_inputs.Count} 個";
+        bool any = _inputs.Count > 0;
+        DropEmpty.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+        DropList.Visibility  = any ? Visibility.Visible   : Visibility.Collapsed;
+        BtnConvert.IsEnabled = any;
     }
 
     private async void OnConvert(object s, RoutedEventArgs e)
