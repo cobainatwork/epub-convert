@@ -148,6 +148,24 @@ public class PipelineIntegrationTests
     }
 
     [Fact]
+    public void Uses_selected_opencc_config()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var epub = MinimalEpub.Create(dir, "<p>软件</p>");
+        var outEpub = Path.Combine(dir, "out.epub");
+        new ConversionPipeline(Tools()).Run(epub, outEpub,
+            new ConversionOptions { OutputEpub = true, Vertical = true, OpenCcConfig = "s2tw.json" },
+            new Progress<string>(_ => { }));
+
+        using var zip = ZipFile.OpenRead(outEpub);
+        var ch1 = zip.Entries.First(e => e.FullName.EndsWith("ch1.xhtml"));
+        using var r = new StreamReader(ch1.Open());
+        var html = r.ReadToEnd();
+        Assert.Contains("軟件", html);       // s2tw：僅字形（软→軟）
+        Assert.DoesNotContain("軟體", html); // 非 s2twp 的慣用詞轉換
+    }
+
+    [Fact]
     public void Pipeline_with_mobi_only_produces_mobi_and_removes_epub()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;

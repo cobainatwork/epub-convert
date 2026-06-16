@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using EpubVerticalConverter.Core.Pipeline;
 using Microsoft.Win32;
@@ -114,6 +115,7 @@ public partial class MainWindow : Window
             OutputEpub = ChkEpub.IsChecked == true,
             OutputMobi = ChkMobi.IsChecked == true,
             Vertical = ChkVertical.IsChecked == true,
+            OpenCcConfig = (CmbRule.SelectedItem as ComboBoxItem)?.Tag as string ?? "s2twp_jieba.json",
             Font = RbSans.IsChecked == true ? FontChoice.Sans : FontChoice.Serif,
             FullWidthPunctuation = ChkFullWidth.IsChecked == true,
             TcyDigits = ChkTcy.IsChecked == true,

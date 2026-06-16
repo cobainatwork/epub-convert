@@ -4,7 +4,7 @@
 
 ## 功能
 
-- **簡轉繁（台灣正體）**：以 OpenCC `s2twp_jieba` 轉換，含慣用詞（软件→軟體）。轉換範圍涵蓋內文、目錄（NCX / EPUB3 nav）、OPF metadata（書名／作者／出版者、`file-as`）、原書 CSS 內中文，並把語言碼設為 `zh-TW`。
+- **簡轉繁（台灣正體）**：以 OpenCC 轉換，預設 `s2twp_jieba`（含慣用詞，软件→軟體）。**UI 可切換規則**：台灣正體含慣用詞（jieba）／台灣正體含慣用詞／台灣正體僅字形／一般繁體／香港繁體。轉換範圍涵蓋內文、目錄（NCX / EPUB3 nav）、OPF metadata（書名／作者／出版者、`file-as`）、原書 CSS 內中文，並把語言碼設為 `zh-TW`。
 - **直排排版**：`writing-mode: vertical-rl`、右翻頁（`page-progression-direction="rtl"`）、Kindle `primary-writing-mode`、`text-orientation: mixed`。
 - **直排標點正規化**：半形標點上下文式轉全形（`3.14`、`12:30` 等數字情境不轉）、彎引號→直角引號「」『』、連續 2–4 位數字縱中橫（`text-combine-upright`）。
 - **字型嵌入**：內建思源宋體／黑體，逐書子集化嵌入（保留 `vert`/`vrt2`/`vmtx` 直排字形）。**字型為 TrueType（glyf）輪廓**，Kindle 才能算繪內嵌字型（見「已知限制」）。

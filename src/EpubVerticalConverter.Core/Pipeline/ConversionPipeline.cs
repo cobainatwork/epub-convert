@@ -22,7 +22,9 @@ public sealed class ConversionPipeline
         progress.Report("載入 EPUB…");
         using var pkg = EpubPackage.Load(inputEpub);
 
-        using var conv = new OpenCcCharConverter(_tools.OpenCcConfigPath);
+        // 以 opencc-data 目錄 + 選定設定檔名解析 OpenCC 設定
+        var openCcDir = Path.GetDirectoryName(_tools.OpenCcConfigPath)!;
+        using var conv = new OpenCcCharConverter(Path.Combine(openCcDir, opts.OpenCcConfig));
         var textConv = new TextConverter(conv);
         // 縱中橫僅在直排有意義
         var punct = new PunctuationNormalizer(opts.FullWidthPunctuation, opts.Vertical && opts.TcyDigits, opts.NormalizeQuotes);

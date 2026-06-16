@@ -86,6 +86,21 @@
                      ToolTip="輸出檔案放置的資料夾"/>
         </DockPanel>
 
+        <!-- 轉換規則 -->
+        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+          <TextBlock Text="規則" Style="{StaticResource SectionLabel}" Width="54"/>
+          <ComboBox x:Name="CmbRule" Width="260" Height="32" VerticalContentAlignment="Center"
+                    FontFamily="Microsoft JhengHei UI" FontSize="13"
+                    BorderBrush="{StaticResource BoxBorder}" Background="{StaticResource Surface}"
+                    ToolTip="OpenCC 簡轉繁規則">
+            <ComboBoxItem Tag="s2twp_jieba.json" IsSelected="True">台灣正體・含慣用詞（jieba 分詞）</ComboBoxItem>
+            <ComboBoxItem Tag="s2twp.json">台灣正體・含慣用詞</ComboBoxItem>
+            <ComboBoxItem Tag="s2tw.json">台灣正體（僅字形）</ComboBoxItem>
+            <ComboBoxItem Tag="s2t.json">一般繁體</ComboBoxItem>
+            <ComboBoxItem Tag="s2hk.json">香港繁體</ComboBoxItem>
+          </ComboBox>
+        </StackPanel>
+
         <!-- 字型 -->
         <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
           <TextBlock Text="字型" Style="{StaticResource SectionLabel}" Width="54"/>
