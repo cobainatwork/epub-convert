@@ -24,7 +24,8 @@ public sealed class ConversionPipeline
 
         using var conv = new OpenCcCharConverter(_tools.OpenCcConfigPath);
         var textConv = new TextConverter(conv);
-        var punct = new PunctuationNormalizer(opts.FullWidthPunctuation, opts.TcyDigits, opts.NormalizeQuotes);
+        // 縱中橫僅在直排有意義
+        var punct = new PunctuationNormalizer(opts.FullWidthPunctuation, opts.Vertical && opts.TcyDigits, opts.NormalizeQuotes);
         var parser = new HtmlParser();
         var usedChars = new HashSet<char>();
 
@@ -72,14 +73,22 @@ public sealed class ConversionPipeline
             File.WriteAllText(pkg.NavDocPath, textConv.ConvertHtml(File.ReadAllText(pkg.NavDocPath)));
         }
 
-        progress.Report("子集化字型…");
-        var srcFont = opts.Font == FontChoice.Serif ? _tools.SerifFontPath : _tools.SansFontPath;
-        var subset = new FontSubsetter(_tools.HbSubsetExePath).Subset(srcFont, usedChars);
-        pkg.AddResource("embedded.ttf", subset, "font/ttf", "embeddedfont");
-        pkg.SaveOpf();
+        // 直排專屬：嵌入子集字型 + 注入直排 CSS/OPF 方向。橫排則全部跳過（維持原書橫排）。
+        if (opts.Vertical)
+        {
+            progress.Report("子集化字型…");
+            var srcFont = opts.Font == FontChoice.Serif ? _tools.SerifFontPath : _tools.SansFontPath;
+            var subset = new FontSubsetter(_tools.HbSubsetExePath).Subset(srcFont, usedChars);
+            pkg.AddResource("embedded.ttf", subset, "font/ttf", "embeddedfont");
+            pkg.SaveOpf();
 
-        progress.Report("注入直排樣式…");
-        new VerticalCssInjector().Apply(pkg, "embedded.ttf");
+            progress.Report("注入直排樣式…");
+            new VerticalCssInjector().Apply(pkg, "embedded.ttf");
+        }
+        else
+        {
+            pkg.SaveOpf();   // 保存 metadata（繁體/語言）變更
+        }
 
         progress.Report("打包 EPUB…");
         pkg.Save(outputEpub);

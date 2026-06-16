@@ -116,6 +116,38 @@ public class PipelineIntegrationTests
     }
 
     [Fact]
+    public void Horizontal_mode_skips_vertical_layout_but_still_converts_to_traditional()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var epub = MinimalEpub.Create(dir, "<p>简体2024</p>");
+        var outEpub = Path.Combine(dir, "out.epub");
+        new ConversionPipeline(Tools()).Run(epub, outEpub,
+            new ConversionOptions { Vertical = false, OutputEpub = true, OutputMobi = false },
+            new Progress<string>(_ => { }));
+
+        using var zip = ZipFile.OpenRead(outEpub);
+        // 橫排：不注入直排 CSS、不嵌入字型
+        Assert.DoesNotContain(zip.Entries, e => e.FullName.EndsWith("vertical.css"));
+        Assert.DoesNotContain(zip.Entries, e => e.FullName.EndsWith("embedded.ttf"));
+
+        var opf = zip.Entries.First(e => e.FullName.EndsWith("content.opf"));
+        using (var r = new StreamReader(opf.Open()))
+        {
+            var opfXml = r.ReadToEnd();
+            Assert.DoesNotContain("primary-writing-mode", opfXml);   // 不設直排
+            Assert.DoesNotContain("page-progression-direction", opfXml);
+        }
+
+        var ch1 = zip.Entries.First(e => e.FullName.EndsWith("ch1.xhtml"));
+        using (var r2 = new StreamReader(ch1.Open()))
+        {
+            var html = r2.ReadToEnd();
+            Assert.Contains("簡體", html);              // 仍轉繁
+            Assert.DoesNotContain("class=\"tcy\"", html); // 橫排不做縱中橫
+        }
+    }
+
+    [Fact]
     public void Pipeline_with_mobi_only_produces_mobi_and_removes_epub()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;

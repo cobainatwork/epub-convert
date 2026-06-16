@@ -64,13 +64,15 @@ public partial class MainWindow : Window
         {
             OutputEpub = ChkEpub.IsChecked == true,
             OutputMobi = ChkMobi.IsChecked == true,
+            Vertical = ChkVertical.IsChecked == true,
             Font = RbSans.IsChecked == true ? FontChoice.Sans : FontChoice.Serif,
             FullWidthPunctuation = ChkFullWidth.IsChecked == true,
             TcyDigits = ChkTcy.IsChecked == true,
             NormalizeQuotes = ChkQuotes.IsChecked == true,
         };
         var dir = Path.GetDirectoryName(_input)!;
-        var outEpub = Path.Combine(dir, Path.GetFileNameWithoutExtension(_input) + ".vertical.epub");
+        var suffix = opts.Vertical ? ".vertical" : ".horizontal";
+        var outEpub = Path.Combine(dir, Path.GetFileNameWithoutExtension(_input) + suffix + ".epub");
         var progress = new Progress<string>(m => Log.AppendText(m + Environment.NewLine));
 
         try
@@ -90,5 +92,15 @@ public partial class MainWindow : Window
     private void OnOpenFolder(object s, RoutedEventArgs e)
     {
         if (_outputDir is not null) Process.Start("explorer.exe", _outputDir);
+    }
+
+    // 橫排時，縱中橫與嵌入字型選擇無作用，停用以避免誤會
+    private void OnVerticalToggled(object s, RoutedEventArgs e)
+    {
+        if (ChkTcy is null) return;   // 載入期 Checked 事件可能早於其他控制項建立
+        var v = ChkVertical.IsChecked == true;
+        ChkTcy.IsEnabled = v;
+        RbSerif.IsEnabled = v;
+        RbSans.IsEnabled = v;
     }
 }

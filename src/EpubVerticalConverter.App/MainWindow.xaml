@@ -29,6 +29,8 @@
     </StackPanel>
 
     <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+      <CheckBox x:Name="ChkVertical" Content="直排（不勾為橫排）" IsChecked="True" Margin="0,0,16,0"
+                Checked="OnVerticalToggled" Unchecked="OnVerticalToggled"/>
       <CheckBox x:Name="ChkFullWidth" Content="標點轉全形" IsChecked="True" Margin="0,0,12,0"/>
       <CheckBox x:Name="ChkTcy" Content="數字縱中橫" IsChecked="True" Margin="0,0,12,0"/>
       <CheckBox x:Name="ChkQuotes" Content="引號正規化" IsChecked="True"/>
