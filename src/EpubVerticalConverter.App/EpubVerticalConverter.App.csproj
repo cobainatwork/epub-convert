@@ -11,6 +11,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <PlatformTarget>x64</PlatformTarget>
+    <!-- 只執行於繁中環境：僅保留 zh-Hant 框架在地化資源，移除其餘語系附屬組件 -->
+    <SatelliteResourceLanguages>zh-Hant</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,8 +31,8 @@
       <Link>assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <!-- kindlegen.exe → 輸出根目錄 -->
-    <None Include="..\..\kindlegen.exe">
+    <!-- kindlegen.exe → 輸出根目錄（使用者自備；存在才複製，缺少不致建置失敗） -->
+    <None Include="..\..\kindlegen.exe" Condition="Exists('..\..\kindlegen.exe')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

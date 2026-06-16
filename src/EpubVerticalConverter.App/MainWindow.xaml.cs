@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using EpubVerticalConverter.Core.Pipeline;
 using Microsoft.Win32;
 
@@ -27,8 +28,18 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    private void OnDragEnter(object s, DragEventArgs e) => SetDropActive(true);
+    private void OnDragLeave(object s, DragEventArgs e) => SetDropActive(false);
+
+    private void SetDropActive(bool active)
+    {
+        DropOutline.Stroke = (Brush)FindResource(active ? "Accent" : "BoxBorder");
+        DropOutline.Fill   = (Brush)FindResource(active ? "AccentTint" : "Surface");
+    }
+
     private void OnDrop(object s, DragEventArgs e)
     {
+        SetDropActive(false);
         if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
             SetInput(files[0]);
     }
@@ -47,6 +58,8 @@ public partial class MainWindow : Window
         }
         _input = path;
         FileLabel.Text = Path.GetFileName(path);
+        FileLabel.Foreground = (Brush)FindResource("Ink");
+        FileLabel.FontWeight = FontWeights.SemiBold;
         BtnConvert.IsEnabled = true;
     }
 
