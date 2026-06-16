@@ -76,6 +76,16 @@
           <CheckBox x:Name="ChkMobi" Content="MOBI"/>
         </StackPanel>
 
+        <!-- 輸出目錄 -->
+        <DockPanel Margin="0,16,0,0" LastChildFill="True">
+          <TextBlock Text="目錄" Style="{StaticResource SectionLabel}" Width="54" DockPanel.Dock="Left"/>
+          <Button Content="重設" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Height="30" Margin="8,0,0,0" Click="OnResetOutputDir"/>
+          <Button Content="選擇…" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Height="30" Click="OnPickOutputDir"/>
+          <TextBlock x:Name="OutputDirLabel" Text="與來源同目錄" Foreground="{StaticResource InkSoft}"
+                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"
+                     ToolTip="輸出檔案放置的資料夾"/>
+        </DockPanel>
+
         <!-- 字型 -->
         <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
           <TextBlock Text="字型" Style="{StaticResource SectionLabel}" Width="54"/>

@@ -9,11 +9,13 @@ public sealed class BatchConverter
     private readonly Toolset _tools;
     public BatchConverter(Toolset tools) => _tools = tools;
 
+    /// <param name="outputDir">輸出目錄；null/空白＝輸出到各來源檔同目錄（預設）。</param>
     public IReadOnlyList<BatchItemResult> Run(
         IReadOnlyList<string> inputs,
         ConversionOptions opts,
         IProgress<string> progress,
-        string? logFilePath = null)
+        string? logFilePath = null,
+        string? outputDir = null)
     {
         using var log = logFilePath is null ? null : CreateLog(logFilePath);
 
@@ -33,7 +35,10 @@ public sealed class BatchConverter
             Report($"[{i + 1}/{inputs.Count}] {Path.GetFileName(input)}");
             try
             {
-                var dir = Path.GetDirectoryName(Path.GetFullPath(input))!;
+                var dir = string.IsNullOrWhiteSpace(outputDir)
+                    ? Path.GetDirectoryName(Path.GetFullPath(input))!
+                    : outputDir;
+                Directory.CreateDirectory(dir);
                 var suffix = opts.Vertical ? ".vertical" : ".horizontal";
                 var outEpub = Path.Combine(dir, Path.GetFileNameWithoutExtension(input) + suffix + ".epub");
                 new ConversionPipeline(_tools).Run(input, outEpub, opts, inner);

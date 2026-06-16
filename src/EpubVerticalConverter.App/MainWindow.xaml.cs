@@ -10,7 +10,8 @@ namespace EpubVerticalConverter.App;
 public partial class MainWindow : Window
 {
     private readonly List<string> _inputs = new();
-    private string? _outputDir;
+    private string? _outputDir;          // 開啟輸出資料夾用
+    private string? _outputDirOverride;  // 使用者指定的輸出目錄；null＝與來源同目錄
 
     public MainWindow() => InitializeComponent();
 
@@ -54,6 +55,22 @@ public partial class MainWindow : Window
     {
         _inputs.Clear();
         RefreshQueue();
+    }
+
+    private void OnPickOutputDir(object s, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog();
+        if (dlg.ShowDialog() == true)
+        {
+            _outputDirOverride = dlg.FolderName;
+            OutputDirLabel.Text = dlg.FolderName;
+        }
+    }
+
+    private void OnResetOutputDir(object s, RoutedEventArgs e)
+    {
+        _outputDirOverride = null;
+        OutputDirLabel.Text = "與來源同目錄";
     }
 
     // 累加進佇列（去重，保留既有），符合「佇列」語意
@@ -103,14 +120,15 @@ public partial class MainWindow : Window
             NormalizeQuotes = ChkQuotes.IsChecked == true,
         };
         var inputs = _inputs.ToList();
-        _outputDir = Path.GetDirectoryName(inputs[0]);
+        var outDir = _outputDirOverride;
+        _outputDir = outDir ?? Path.GetDirectoryName(inputs[0]);
         var logPath = Path.Combine(Base, "logs", $"convert-{DateTime.Now:yyyyMMdd-HHmmss}.log");
         var progress = new Progress<string>(m => Log.AppendText(m + Environment.NewLine));
 
         try
         {
             var results = await Task.Run(() =>
-                new BatchConverter(Tools()).Run(inputs, opts, progress, logPath));
+                new BatchConverter(Tools()).Run(inputs, opts, progress, logPath, outDir));
             BtnOpenFolder.IsEnabled = true;
             var ok = results.Count(r => r.Success);
             Log.AppendText($"{Environment.NewLine}成功 {ok} / {results.Count}　日誌：{logPath}{Environment.NewLine}");

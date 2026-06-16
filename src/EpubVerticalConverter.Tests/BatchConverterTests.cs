@@ -33,6 +33,38 @@ public class BatchConverterTests
     }
 
     [Fact]
+    public void Outputs_to_specified_directory_when_provided()
+    {
+        var inDir  = Directory.CreateTempSubdirectory().FullName;
+        var outDir = Directory.CreateTempSubdirectory().FullName;
+        var e1 = MinimalEpub.Create(inDir, "<p>简体</p>");
+
+        var results = new BatchConverter(Tools()).Run(
+            new[] { e1 },
+            new ConversionOptions { OutputEpub = true, Vertical = true },
+            new Progress<string>(_ => { }), logFilePath: null, outputDir: outDir);
+
+        Assert.True(results[0].Success, results[0].Error);
+        Assert.Equal(outDir, Path.GetDirectoryName(results[0].OutputEpub!));
+        Assert.True(File.Exists(results[0].OutputEpub!));
+    }
+
+    [Fact]
+    public void Defaults_output_beside_each_input_when_no_directory()
+    {
+        var inDir = Directory.CreateTempSubdirectory().FullName;
+        var e1 = MinimalEpub.Create(inDir, "<p>简体</p>");
+
+        var results = new BatchConverter(Tools()).Run(
+            new[] { e1 },
+            new ConversionOptions { OutputEpub = true, Vertical = true },
+            new Progress<string>(_ => { }));
+
+        Assert.True(results[0].Success, results[0].Error);
+        Assert.Equal(inDir, Path.GetDirectoryName(results[0].OutputEpub!));
+    }
+
+    [Fact]
     public void Continues_after_failure_and_writes_log_file()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;
