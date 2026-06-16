@@ -5,18 +5,6 @@ using Xunit;
 
 public class PipelineIntegrationTests
 {
-    private static Toolset Tools()
-    {
-        var bin = AppContext.BaseDirectory;
-        var root = Path.GetFullPath(Path.Combine(bin, "..", "..", "..", "..", ".."));
-        return new Toolset(
-            OpenCcConfigPath: Path.Combine(bin, "opencc-data", "s2twp_jieba.json"),
-            HbSubsetExePath:  Path.Combine(bin, "assets", "hb-subset", "hb-subset.exe"),
-            KindleGenExePath: Path.Combine(root, "kindlegen.exe"),
-            SerifFontPath:    Path.Combine(bin, "assets", "fonts", "NotoSerifCJKtc-Regular.ttf"),
-            SansFontPath:     Path.Combine(bin, "assets", "fonts", "NotoSansCJKtc-Regular.ttf"));
-    }
-
     [Fact]
     public void Full_pipeline_produces_vertical_epub()
     {
@@ -25,7 +13,7 @@ public class PipelineIntegrationTests
         var outEpub = Path.Combine(dir, "out.epub");
 
         var opts = new ConversionOptions { OutputEpub = true, OutputMobi = false };
-        new ConversionPipeline(Tools()).Run(epub, outEpub, opts, new Progress<string>(_ => { }));
+        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub, opts, new Progress<string>(_ => { }));
 
         using var zip = ZipFile.OpenRead(outEpub);
         Assert.Equal("mimetype", zip.Entries[0].FullName);
@@ -46,7 +34,7 @@ public class PipelineIntegrationTests
         var dir = Directory.CreateTempSubdirectory().FullName;
         var epub = MinimalEpub.Create(dir, "<p>简体</p>");   // MinimalEpub 的 toc.ncx 含「简体目录」
         var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(Tools()).Run(epub, outEpub,
+        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
             new ConversionOptions { OutputEpub = true, OutputMobi = false },
             new Progress<string>(_ => { }));
 
@@ -64,7 +52,7 @@ public class PipelineIntegrationTests
         var dir = Directory.CreateTempSubdirectory().FullName;
         var epub = MinimalEpub.Create(dir, "<p>简体</p>");   // metadata 含「简体书名」「简体作者」
         var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(Tools()).Run(epub, outEpub,
+        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
             new ConversionOptions { OutputEpub = true, OutputMobi = false },
             new Progress<string>(_ => { }));
 
@@ -83,7 +71,7 @@ public class PipelineIntegrationTests
         var dir = Directory.CreateTempSubdirectory().FullName;
         var epub = MinimalEpub.Create(dir, "<p>简体</p>");
         var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(Tools()).Run(epub, outEpub,
+        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
             new ConversionOptions { OutputEpub = true, OutputMobi = false },
             new Progress<string>(_ => { }));
 
@@ -103,7 +91,7 @@ public class PipelineIntegrationTests
         var dir = Directory.CreateTempSubdirectory().FullName;
         var epub = MinimalEpub.Create(dir, "<p>简体</p>");   // MinimalEpub 含 style.css「简体注释」
         var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(Tools()).Run(epub, outEpub,
+        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
             new ConversionOptions { OutputEpub = true, OutputMobi = false },
             new Progress<string>(_ => { }));
 
@@ -121,7 +109,7 @@ public class PipelineIntegrationTests
         var dir = Directory.CreateTempSubdirectory().FullName;
         var epub = MinimalEpub.Create(dir, "<p>简体2024</p>");
         var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(Tools()).Run(epub, outEpub,
+        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
             new ConversionOptions { Vertical = false, OutputEpub = true, OutputMobi = false },
             new Progress<string>(_ => { }));
 
@@ -153,7 +141,7 @@ public class PipelineIntegrationTests
         var dir = Directory.CreateTempSubdirectory().FullName;
         var epub = MinimalEpub.Create(dir, "<p>软件</p>");
         var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(Tools()).Run(epub, outEpub,
+        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
             new ConversionOptions { OutputEpub = true, Vertical = true, OpenCcConfig = "s2tw.json" },
             new Progress<string>(_ => { }));
 
@@ -171,7 +159,7 @@ public class PipelineIntegrationTests
         var dir = Directory.CreateTempSubdirectory().FullName;
         var epub = MinimalEpub.Create(dir, "<p>简体2024</p>");
         var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(Tools()).Run(epub, outEpub,
+        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
             new ConversionOptions { OutputMobi = true, OutputEpub = false },
             new Progress<string>(_ => { }));
         Assert.True(File.Exists(Path.Combine(dir, "out.mobi")));

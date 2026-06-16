@@ -4,25 +4,13 @@ using Xunit;
 
 public class BatchConverterTests
 {
-    private static Toolset Tools()
-    {
-        var bin = AppContext.BaseDirectory;
-        var root = Path.GetFullPath(Path.Combine(bin, "..", "..", "..", "..", ".."));
-        return new Toolset(
-            OpenCcConfigPath: Path.Combine(bin, "opencc-data", "s2twp_jieba.json"),
-            HbSubsetExePath:  Path.Combine(bin, "assets", "hb-subset", "hb-subset.exe"),
-            KindleGenExePath: Path.Combine(root, "kindlegen.exe"),
-            SerifFontPath:    Path.Combine(bin, "assets", "fonts", "NotoSerifCJKtc-Regular.ttf"),
-            SansFontPath:     Path.Combine(bin, "assets", "fonts", "NotoSansCJKtc-Regular.ttf"));
-    }
-
     [Fact]
     public void Converts_all_inputs_and_reports_results()
     {
         var e1 = MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName, "<p>简体</p>");
         var e2 = MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName, "<p>软件</p>");
 
-        var results = new BatchConverter(Tools()).Run(
+        var results = new BatchConverter(TestEnv.Tools()).Run(
             new[] { e1, e2 },
             new ConversionOptions { OutputEpub = true, OutputMobi = false, Vertical = true },
             new Progress<string>(_ => { }));
@@ -39,7 +27,7 @@ public class BatchConverterTests
         var outDir = Directory.CreateTempSubdirectory().FullName;
         var e1 = MinimalEpub.Create(inDir, "<p>简体</p>");
 
-        var results = new BatchConverter(Tools()).Run(
+        var results = new BatchConverter(TestEnv.Tools()).Run(
             new[] { e1 },
             new ConversionOptions { OutputEpub = true, Vertical = true },
             new Progress<string>(_ => { }), logFilePath: null, outputDir: outDir);
@@ -55,7 +43,7 @@ public class BatchConverterTests
         var inDir = Directory.CreateTempSubdirectory().FullName;
         var e1 = MinimalEpub.Create(inDir, "<p>简体</p>");
 
-        var results = new BatchConverter(Tools()).Run(
+        var results = new BatchConverter(TestEnv.Tools()).Run(
             new[] { e1 },
             new ConversionOptions { OutputEpub = true, Vertical = true },
             new Progress<string>(_ => { }));
@@ -72,7 +60,7 @@ public class BatchConverterTests
         var bad = Path.Combine(dir, "does-not-exist.epub");
         var log = Path.Combine(dir, "batch.log");
 
-        var results = new BatchConverter(Tools()).Run(
+        var results = new BatchConverter(TestEnv.Tools()).Run(
             new[] { ok, bad },
             new ConversionOptions { OutputEpub = true, Vertical = true },
             new Progress<string>(_ => { }), log);
