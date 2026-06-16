@@ -32,3 +32,6 @@ logs/
 
 # kindlegen.exe（Amazon 專有，使用者自備，勿上傳）
 /kindlegen.exe
+
+# 發佈壓縮包
+dist/

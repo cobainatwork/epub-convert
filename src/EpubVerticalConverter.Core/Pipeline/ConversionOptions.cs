@@ -19,7 +19,7 @@ public sealed class ConversionOptions
 
 /// <summary>外部工具與資產的絕對路徑（由 App 注入；測試指向輸出目錄下的 assets）。</summary>
 public sealed record Toolset(
-    string OpenCcConfigPath,
+    string OpenCcDataDir,
     string HbSubsetExePath,
     string KindleGenExePath,
     string SerifFontPath,

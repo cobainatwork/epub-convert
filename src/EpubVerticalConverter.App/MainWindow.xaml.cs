@@ -18,7 +18,7 @@ public partial class MainWindow : Window
 
     private static string Base => AppContext.BaseDirectory;
     private static Toolset Tools() => new(
-        OpenCcConfigPath: Path.Combine(Base, "opencc-data", "s2twp_jieba.json"),
+        OpenCcDataDir: Path.Combine(Base, "opencc-data"),
         HbSubsetExePath:  Path.Combine(Base, "assets", "hb-subset", "hb-subset.exe"),
         KindleGenExePath: Path.Combine(Base, "kindlegen.exe"),
         SerifFontPath:    Path.Combine(Base, "assets", "fonts", "NotoSerifCJKtc-Regular.ttf"),

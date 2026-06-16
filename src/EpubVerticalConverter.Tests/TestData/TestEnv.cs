@@ -10,7 +10,7 @@ public static class TestEnv
         var bin = AppContext.BaseDirectory;
         var root = Path.GetFullPath(Path.Combine(bin, "..", "..", "..", "..", ".."));
         return new Toolset(
-            OpenCcConfigPath: Path.Combine(bin, "opencc-data", "s2twp_jieba.json"),
+            OpenCcDataDir: Path.Combine(bin, "opencc-data"),
             HbSubsetExePath:  Path.Combine(bin, "assets", "hb-subset", "hb-subset.exe"),
             KindleGenExePath: Path.Combine(root, "kindlegen.exe"),
             SerifFontPath:    Path.Combine(bin, "assets", "fonts", "NotoSerifCJKtc-Regular.ttf"),

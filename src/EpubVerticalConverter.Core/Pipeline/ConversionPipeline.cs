@@ -63,10 +63,7 @@ public sealed class ConversionPipeline
 
     /// <summary>以 opencc-data 目錄 + 選定設定檔名開啟 OpenCC。</summary>
     private OpenCcCharConverter OpenConverter(ConversionOptions opts)
-    {
-        var dir = Path.GetDirectoryName(_tools.OpenCcConfigPath)!;
-        return new OpenCcCharConverter(Path.Combine(dir, opts.OpenCcConfig));
-    }
+        => new(Path.Combine(_tools.OpenCcDataDir, opts.OpenCcConfig));
 
     /// <summary>轉換 OPF metadata：文字（書名/作者/出版者等）、file-as 排序鍵，並把語言設為 zh-TW。</summary>
     private static void ConvertMetadata(EpubPackage pkg, ICharConverter conv)
@@ -74,12 +71,18 @@ public sealed class ConversionPipeline
         var metadata = pkg.OpfDoc.Descendants(Opf + "metadata").FirstOrDefault();
         if (metadata is null) return;
 
-        foreach (var text in metadata.DescendantNodes().OfType<XText>())
-            text.Value = conv.Convert(text.Value);
+        ConvertXmlText(metadata, conv);
         foreach (var fileAs in metadata.Descendants().Attributes().Where(a => a.Name.LocalName == "file-as"))
             fileAs.Value = conv.Convert(fileAs.Value);
         foreach (var lang in metadata.Elements(Dc + "language"))
             lang.Value = "zh-TW";
+    }
+
+    /// <summary>就地轉換 XML 容器（OPF metadata、NCX 等）內所有文字節點。</summary>
+    private static void ConvertXmlText(XContainer container, ICharConverter conv)
+    {
+        foreach (var text in container.DescendantNodes().OfType<XText>())
+            text.Value = conv.Convert(text.Value);
     }
 
     /// <summary>轉換原書 CSS 內的中文（註解、content 值等）。此時尚未產生 vertical.css。</summary>
@@ -110,8 +113,7 @@ public sealed class ConversionPipeline
         if (pkg.NcxPath is not null)
         {
             var ncx = XDocument.Load(pkg.NcxPath);
-            foreach (var text in ncx.DescendantNodes().OfType<XText>())
-                text.Value = conv.Convert(text.Value);
+            ConvertXmlText(ncx, conv);
             ncx.Save(pkg.NcxPath);
         }
         if (pkg.NavDocPath is not null && !pkg.ContentDocumentPaths.Contains(pkg.NavDocPath))

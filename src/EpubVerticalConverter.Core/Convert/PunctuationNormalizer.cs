@@ -23,12 +23,13 @@ public sealed class PunctuationNormalizer
 
     public void Normalize(INode root)
     {
+        // 單次走訪：先轉換該文字節點，再（直排時）做縱中橫包裹。
+        // CollectTextNodes 取的是快照，Wrap 的 ReplaceChild 不影響快照中其他葉節點。
         foreach (var text in CollectTextNodes(root))
+        {
             text.TextContent = TransformText(text.TextContent);
-
-        if (_tcy)
-            foreach (var text in CollectTextNodes(root))
-                DigitWrapper.Wrap(text);
+            if (_tcy) DigitWrapper.Wrap(text);
+        }
     }
 
     private static List<IText> CollectTextNodes(INode node)
