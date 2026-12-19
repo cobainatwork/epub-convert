@@ -17,11 +17,7 @@ public class PipelineIntegrationTests
         return outEpub;
     }
 
-    private static string ReadEntry(ZipArchive zip, string nameSuffix)
-    {
-        using var reader = new StreamReader(zip.Entries.First(e => e.FullName.EndsWith(nameSuffix)).Open());
-        return reader.ReadToEnd();
-    }
+    private static string ReadEntry(ZipArchive zip, string nameSuffix) => MinimalEpub.ReadEntry(zip, nameSuffix);
 
     [Fact]
     public void Full_pipeline_produces_vertical_epub()
@@ -38,6 +34,50 @@ public class PipelineIntegrationTests
         Assert.Contains("class=\"tcy\">2024", html);
         Assert.Contains("vertical.css", html);   // 內文實際引用直排樣式（管線單次解析時注入）
     }
+
+    [Fact]
+    public void Reconverting_a_converted_book_changes_nothing_further()
+    {
+        var first = Convert("<p>他说“简体软件”2024年。</p>", EpubOnly);
+        var second = ConvertAgain(first, "pass2.epub");
+        var third = ConvertAgain(second, "pass3.epub");   // 以前：第三次載入即因 manifest id 重複而失敗
+
+        using var zip1 = ZipFile.OpenRead(first);
+        using var zip2 = ZipFile.OpenRead(second);
+        using var zip3 = ZipFile.OpenRead(third);
+        Assert.Equal(ReadEntry(zip1, "content.opf"), ReadEntry(zip2, "content.opf"));
+        Assert.Equal(ReadEntry(zip1, "ch1.xhtml"), ReadEntry(zip2, "ch1.xhtml"));
+        Assert.Equal(ReadEntry(zip2, "content.opf"), ReadEntry(zip3, "content.opf"));
+
+        var opf = ReadEntry(zip2, "content.opf");
+        Assert.Equal(1, CountOf(opf, "id=\"embeddedfont\""));
+        Assert.Equal(1, CountOf(opf, "id=\"verticalcss\""));
+        Assert.Equal(1, CountOf(opf, "property=\"primary-writing-mode\""));
+        Assert.Equal(1, CountOf(opf, "name=\"primary-writing-mode\""));
+    }
+
+    [Fact]
+    public void Repairs_book_left_with_duplicate_items_by_earlier_versions()
+    {
+        // v1.0.0–v1.0.3 對同一本書轉第二次時，會留下兩筆相同的 embeddedfont 項目與多餘的直排宣告
+        const string duplicateFont = """<item id="embeddedfont" href="embedded.ttf" media-type="font/ttf"/>""";
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var damaged = MinimalEpub.Create(dir, "<p>简体</p>", extraManifestItems: duplicateFont + duplicateFont);
+        var repaired = ConvertAgain(damaged, "repaired.epub");
+
+        using var zip = ZipFile.OpenRead(repaired);
+        Assert.Equal(1, CountOf(ReadEntry(zip, "content.opf"), "id=\"embeddedfont\""));
+    }
+
+    private static string ConvertAgain(string epub, string outputName)
+    {
+        var outEpub = Path.Combine(Path.GetDirectoryName(epub)!, outputName);
+        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub, EpubOnly, new Progress<string>(_ => { }));
+        return outEpub;
+    }
+
+    private static int CountOf(string text, string fragment) =>
+        (text.Length - text.Replace(fragment, "").Length) / fragment.Length;
 
     [Fact]
     public void Converts_ncx_navigation_labels_to_traditional()

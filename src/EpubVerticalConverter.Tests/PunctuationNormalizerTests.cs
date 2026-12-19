@@ -32,6 +32,17 @@ public class PunctuationNormalizerTests
     }
 
     [Fact]
+    public void Does_not_wrap_digits_that_are_already_wrapped()
+    {
+        // 已轉換過的書再轉一次：不可包成巢狀的 span
+        const string alreadyWrapped = "<span class=\"tcy\">2024</span>年";
+        Assert.Equal(alreadyWrapped, Run(alreadyWrapped, fullWidth: false, quotes: false));
+
+        const string wrappedWithInnerMarkup = "<span class=\"tcy\"><b>2024</b></span>年";
+        Assert.Equal(wrappedWithInnerMarkup, Run(wrappedWithInnerMarkup, fullWidth: false, quotes: false));
+    }
+
+    [Fact]
     public void Does_not_wrap_single_or_long_digits()
     {
         Assert.Equal("第5章", Run("第5章", fullWidth: false, quotes: false));

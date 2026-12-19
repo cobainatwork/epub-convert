@@ -4,17 +4,23 @@ using static EpubVerticalConverter.Core.Epub.EpubNamespaces;
 
 namespace EpubVerticalConverter.Core.Epub;
 
-/// <summary>載入 EPUB 至暫存工作目錄、解析 OPF、列舉內文，並可重新打包。用畢 Dispose 清暫存。</summary>
+/// <summary>
+/// 一本解開的 EPUB：載入至暫存工作目錄、列舉內文，並擁有 OPF（manifest／spine／metadata）的所有修改。
+/// 各項修改都是「設定成」而非「再加一筆」，所以對已轉換過的書重複執行不會累積重複內容。
+/// <see cref="Save"/> 會自行寫回 OPF。用畢 Dispose 清暫存。
+/// </summary>
 public sealed class EpubPackage : IDisposable
 {
     private const string XhtmlMediaType = "application/xhtml+xml";
     private const string NcxMediaType = "application/x-dtbncx+xml";
+    private const string WritingModeMeta = "primary-writing-mode";
+    private const string VerticalRightToLeft = "vertical-rl";
 
-    public string WorkDir { get; }
-    public string OpfPath { get; }
-    /// <summary>OPF 所在目錄；manifest 的 href 皆相對於此。</summary>
-    public string OpfDir { get; }
-    public XDocument OpfDoc { get; }
+    private readonly string _workDir;
+    private readonly string _opfPath;
+    private readonly string _opfDir;   // manifest 的 href 皆相對於此
+    private readonly XDocument _opf;
+
     public IReadOnlyList<string> ContentDocumentPaths { get; }
 
     /// <summary>EPUB2 導覽檔 toc.ncx 的絕對路徑（若有）。</summary>
@@ -22,14 +28,18 @@ public sealed class EpubPackage : IDisposable
     /// <summary>EPUB3 導覽檔（manifest properties 含 nav）的絕對路徑（若有）。</summary>
     public string? NavDocPath { get; }
 
+    /// <summary>書內所有 CSS 檔的絕對路徑（依目前檔案系統內容列舉）。</summary>
+    public IReadOnlyList<string> StylesheetPaths =>
+        Directory.EnumerateFiles(_workDir, "*.css", SearchOption.AllDirectories).ToList();
+
     private EpubPackage(string workDir, string opfPath)
     {
-        WorkDir = workDir;
-        OpfPath = opfPath;
-        OpfDir = Path.GetDirectoryName(opfPath)!;
-        OpfDoc = XDocument.Load(opfPath);
+        _workDir = workDir;
+        _opfPath = opfPath;
+        _opfDir = Path.GetDirectoryName(opfPath)!;
+        _opf = XDocument.Load(opfPath);
 
-        var manifestItems = OpfDoc.Descendants(Opf + "item").ToList();
+        var manifestItems = DistinctManifestItems();
         ContentDocumentPaths = SpineContentDocuments(manifestItems);
         NcxPath = PathOf(manifestItems.FirstOrDefault(IsNcx));
         NavDocPath = PathOf(manifestItems.FirstOrDefault(IsNav));
@@ -71,17 +81,46 @@ public sealed class EpubPackage : IDisposable
     /// <summary>依 spine 順序列出 XHTML 內文檔的絕對路徑。</summary>
     private List<string> SpineContentDocuments(List<XElement> manifestItems)
     {
-        var itemsById = manifestItems.ToDictionary(
-            i => RequiredAttribute(i, "id"),
-            i => (href: RequiredAttribute(i, "href"), type: i.Attribute("media-type")?.Value ?? ""));
+        var itemsById = ManifestItemsById(manifestItems);
 
         var documents = new List<string>();
-        foreach (var idref in OpfDoc.Descendants(Opf + "itemref").Select(r => r.Attribute("idref")?.Value))
+        foreach (var idref in _opf.Descendants(Opf + "itemref").Select(r => r.Attribute("idref")?.Value))
         {
             if (idref != null && itemsById.TryGetValue(idref, out var item) && item.type == XhtmlMediaType)
                 documents.Add(AbsolutePath(item.href));
         }
         return documents;
+    }
+
+    /// <summary>
+    /// manifest 的項目。同 id 且同 href 的重複項目只留第一筆、其餘自 OPF 移除：
+    /// 舊版本工具對同一本書重複轉換時會留下這種項目，內容完全相同，收斂掉不影響書。
+    /// </summary>
+    private List<XElement> DistinctManifestItems()
+    {
+        var seen = new HashSet<(string id, string href)>();
+        var distinct = new List<XElement>();
+        foreach (var manifestItem in _opf.Descendants(Opf + "item").ToList())
+        {
+            if (seen.Add((RequiredAttribute(manifestItem, "id"), RequiredAttribute(manifestItem, "href"))))
+                distinct.Add(manifestItem);
+            else
+                manifestItem.Remove();
+        }
+        return distinct;
+    }
+
+    private static Dictionary<string, (string href, string type)> ManifestItemsById(List<XElement> manifestItems)
+    {
+        var itemsById = new Dictionary<string, (string href, string type)>();
+        foreach (var manifestItem in manifestItems)
+        {
+            var id = RequiredAttribute(manifestItem, "id");
+            var entry = (href: RequiredAttribute(manifestItem, "href"), type: manifestItem.Attribute("media-type")?.Value ?? "");
+            if (!itemsById.TryAdd(id, entry))
+                throw new InvalidDataException($"非法 EPUB：manifest 的 id「{id}」重複且指向不同檔案。");
+        }
+        return itemsById;
     }
 
     private static bool IsNcx(XElement manifestItem) =>
@@ -98,28 +137,101 @@ public sealed class EpubPackage : IDisposable
         manifestItem.Attribute(name)?.Value
         ?? throw new InvalidDataException($"非法 EPUB：manifest 項目缺少 {name} 屬性。");
 
+    private XElement RequiredSection(string localName) =>
+        _opf.Descendants(Opf + localName).FirstOrDefault()
+        ?? throw new InvalidDataException($"非法 EPUB：OPF 缺少 {localName}。");
+
     private string AbsolutePath(string href) =>
-        Path.GetFullPath(Path.Combine(OpfDir, href.Replace('/', Path.DirectorySeparatorChar)));
+        Path.GetFullPath(Path.Combine(_opfDir, href.Replace('/', Path.DirectorySeparatorChar)));
 
-    /// <summary>把資源寫入 OPF 同層目錄並加入 manifest。回傳寫入檔的絕對路徑。</summary>
-    public string AddResource(string fileName, byte[] data, string mediaType, string id)
+    /// <summary>從內文檔 <paramref name="documentPath"/> 指向「OPF 同層資源 <paramref name="resourceFileName"/>」的相對 href。</summary>
+    public string HrefFrom(string documentPath, string resourceFileName) =>
+        PathUtil.RelativeHref(documentPath, Path.Combine(_opfDir, resourceFileName));
+
+    /// <summary>以 <paramref name="convert"/> 轉換 metadata 內的文字與 file-as 排序鍵，並把語言設為 <paramref name="language"/>。</summary>
+    public void RewriteMetadata(Func<string, string> convert, string language)
     {
-        var dest = Path.Combine(OpfDir, fileName);
-        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-        File.WriteAllBytes(dest, data);
+        var metadata = _opf.Descendants(Opf + "metadata").FirstOrDefault();
+        if (metadata is null) return;
 
-        var manifest = OpfDoc.Descendants(Opf + "manifest").First();
-        manifest.Add(new XElement(Opf + "item",
-            new XAttribute("id", id),
-            new XAttribute("href", fileName.Replace('\\', '/')),
-            new XAttribute("media-type", mediaType)));
-        return dest;
+        foreach (var text in metadata.DescendantNodes().OfType<XText>())
+            text.Value = convert(text.Value);
+        foreach (var fileAs in metadata.Descendants().Attributes().Where(a => a.Name.LocalName == "file-as"))
+            fileAs.Value = convert(fileAs.Value);
+        foreach (var languageElement in metadata.Elements(Dc + "language"))
+            languageElement.Value = language;
     }
 
-    public void SaveOpf() => OpfDoc.Save(OpfPath);
+    /// <summary>
+    /// 把資源寫入 OPF 同層目錄並登記到 manifest。manifest 內指向同一個檔案的既有項目會被這一筆取代，
+    /// 所以重複呼叫（或書裡本來就有）都只會留下一筆。
+    /// </summary>
+    public void SetResource(string fileName, byte[] data, string mediaType, string id)
+    {
+        WriteBesideOpf(fileName, data);
+        SetManifestItem(id, href: fileName.Replace('\\', '/'), mediaType);
+    }
 
+    private void WriteBesideOpf(string fileName, byte[] data)
+    {
+        var destination = Path.Combine(_opfDir, fileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        File.WriteAllBytes(destination, data);
+    }
+
+    /// <summary>讓 manifest 恰有一筆指向 <paramref name="href"/> 的項目：既有的沿用第一筆的位置（輸出穩定），多餘的移除。</summary>
+    private void SetManifestItem(string id, string href, string mediaType)
+    {
+        var manifest = RequiredSection("manifest");
+        var sameFile = manifest.Elements(Opf + "item").Where(i => (string?)i.Attribute("href") == href).ToList();
+
+        var item = sameFile.FirstOrDefault();
+        if (item is null)
+        {
+            item = new XElement(Opf + "item");
+            manifest.Add(item);
+        }
+        foreach (var repeated in sameFile.Skip(1)) repeated.Remove();
+
+        item.SetAttributeValue("id", IdNotUsedByOthers(manifest, id, item));
+        item.SetAttributeValue("href", href);
+        item.SetAttributeValue("media-type", mediaType);
+    }
+
+    /// <summary>來源書若已有別的檔案用了 <paramref name="wanted"/> 這個 id，就改用加上序號的 id，不去動那個項目。</summary>
+    private static string IdNotUsedByOthers(XElement manifest, string wanted, XElement self)
+    {
+        var taken = manifest.Elements(Opf + "item").Where(i => i != self)
+            .Select(i => (string?)i.Attribute("id")).ToHashSet();
+        var id = wanted;
+        for (var suffix = 2; taken.Contains(id); suffix++) id = $"{wanted}-{suffix}";
+        return id;
+    }
+
+    /// <summary>
+    /// 宣告全書為直排、由右至左翻頁：spine 方向，以及 primary-writing-mode
+    /// （EPUB3 的 property 與 Kindle 相容的 name 兩種寫法各一筆）。
+    /// </summary>
+    public void DeclareVerticalRightToLeft()
+    {
+        RequiredSection("spine").SetAttributeValue("page-progression-direction", "rtl");
+
+        var metadata = RequiredSection("metadata");
+        metadata.Elements(Opf + "meta")
+            .Where(m => (string?)m.Attribute("property") == WritingModeMeta || (string?)m.Attribute("name") == WritingModeMeta)
+            .Remove();
+        metadata.Add(new XElement(Opf + "meta",
+            new XAttribute("property", WritingModeMeta), VerticalRightToLeft));
+        metadata.Add(new XElement(Opf + "meta",
+            new XAttribute("name", WritingModeMeta),
+            new XAttribute("content", VerticalRightToLeft)));
+    }
+
+    /// <summary>寫回 OPF 並把工作目錄重新打包成 EPUB。</summary>
     public void Save(string outputEpubPath)
     {
+        _opf.Save(_opfPath);
+
         if (File.Exists(outputEpubPath)) File.Delete(outputEpubPath);
         using var zip = ZipFile.Open(outputEpubPath, ZipArchiveMode.Create);
 
@@ -128,15 +240,15 @@ public sealed class EpubPackage : IDisposable
         using (var s = mime.Open())
             s.Write(System.Text.Encoding.ASCII.GetBytes("application/epub+zip"));
 
-        foreach (var file in Directory.EnumerateFiles(WorkDir, "*", SearchOption.AllDirectories))
+        foreach (var file in Directory.EnumerateFiles(_workDir, "*", SearchOption.AllDirectories))
         {
-            var rel = Path.GetRelativePath(WorkDir, file).Replace('\\', '/');
+            var rel = Path.GetRelativePath(_workDir, file).Replace('\\', '/');
             if (rel == "mimetype") continue;
             zip.CreateEntryFromFile(file, rel, CompressionLevel.Optimal);
         }
     }
 
-    public void Dispose() => DeleteWorkDir(WorkDir);
+    public void Dispose() => DeleteWorkDir(_workDir);
 
     private static void DeleteWorkDir(string workDir)
     {

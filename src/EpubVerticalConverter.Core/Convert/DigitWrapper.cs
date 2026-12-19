@@ -8,8 +8,13 @@ internal static class DigitWrapper
 {
     private static readonly Regex Run = new(@"(?<![\d.,])\d{2,4}(?![\d.,])", RegexOptions.Compiled);
 
+    private const string TcyClass = "tcy";
+
     public static void Wrap(IText text)
     {
+        // 已轉換過的書再轉一次時，不可把已包好的數字再包一層
+        if (IsAlreadyWrapped(text)) return;
+
         var s = text.TextContent;
         var matches = Run.Matches(s);
         if (matches.Count == 0) return;
@@ -22,15 +27,24 @@ internal static class DigitWrapper
         {
             if (m.Index > pos)
                 frag.AppendChild(doc.CreateTextNode(s[pos..m.Index]));
-            var span = doc.CreateElement("span");
-            span.SetAttribute("class", "tcy");
-            span.TextContent = m.Value;
-            frag.AppendChild(span);
+            frag.AppendChild(CreateTcySpan(doc, m.Value));
             pos = m.Index + m.Length;
         }
         if (pos < s.Length)
             frag.AppendChild(doc.CreateTextNode(s[pos..]));
 
         parent.ReplaceChild(frag, text);
+    }
+
+    // 往上找任一層：<span class="tcy"><b>2024</b></span> 也算已包好
+    private static bool IsAlreadyWrapped(IText text) =>
+        text.ParentElement?.Closest($"span.{TcyClass}") is not null;
+
+    private static IElement CreateTcySpan(IDocument doc, string digits)
+    {
+        var span = doc.CreateElement("span");
+        span.SetAttribute("class", TcyClass);
+        span.TextContent = digits;
+        return span;
     }
 }
