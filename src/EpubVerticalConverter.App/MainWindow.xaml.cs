@@ -14,7 +14,12 @@ public partial class MainWindow : Window
     private string? _folderToOpen;       // 最近一次轉換的輸出位置，供「開啟資料夾」按鈕使用
     private string? _outputDirOverride;  // 使用者指定的輸出目錄；null＝與來源同目錄
 
-    public MainWindow() => InitializeComponent();
+    public MainWindow()
+    {
+        InitializeComponent();
+        // 螢幕工作區比預設視窗矮時（小筆電、高顯示縮放）不要開得比螢幕高，否則下緣會落在螢幕外
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+    }
 
     private static string Base => AppContext.BaseDirectory;
     private static Toolset Tools() => new(

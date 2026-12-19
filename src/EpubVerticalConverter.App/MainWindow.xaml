@@ -1,142 +1,152 @@
 <Window x:Class="EpubVerticalConverter.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="直排轉換器" Height="660" Width="680" MinHeight="620" MinWidth="600"
+        Title="直排轉換器" Height="900" Width="680" MinHeight="480" MinWidth="600"
         WindowStartupLocation="CenterScreen"
         FontFamily="Microsoft JhengHei UI" FontSize="14"
         Foreground="{StaticResource Ink}" Background="{StaticResource Page}"
         AllowDrop="True" Drop="OnDrop" DragOver="OnDragOver"
         DragEnter="OnDragEnter" DragLeave="OnDragLeave">
 
-  <Grid Margin="30,26,30,24">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto"/>  <!-- 標題 -->
-      <RowDefinition Height="Auto"/>  <!-- 拖曳區 -->
-      <RowDefinition Height="Auto"/>  <!-- 設定 -->
-      <RowDefinition Height="Auto"/>  <!-- 主按鈕 -->
-      <RowDefinition Height="*"/>     <!-- 記錄 -->
-      <RowDefinition Height="Auto"/>  <!-- 頁尾 -->
-    </Grid.RowDefinitions>
+  <!-- 視窗比內容矮時（小螢幕、高顯示縮放）改以捲動呈現，下方的按鈕與記錄區才不會被切掉 -->
+  <ScrollViewer x:Name="RootScroll" VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled" Focusable="False">
+    <Grid Margin="30,26,30,24">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>  <!-- 標題 -->
+        <RowDefinition Height="Auto"/>  <!-- 拖曳區 -->
+        <RowDefinition Height="Auto"/>  <!-- 設定 -->
+        <RowDefinition Height="Auto"/>  <!-- 主按鈕 -->
+        <RowDefinition Height="*" MinHeight="88"/>  <!-- 記錄：至少留幾行，不被上方各列擠成 0 -->
+        <RowDefinition Height="Auto"/>  <!-- 頁尾 -->
+      </Grid.RowDefinitions>
 
-    <!-- 標題 -->
-    <StackPanel Grid.Row="0">
-      <TextBlock Text="直排轉換器" Style="{StaticResource Title}"/>
-      <TextBlock Text="簡體 EPUB　→　繁體直排 EPUB / Kindle MOBI" Style="{StaticResource Subtitle}"/>
-    </StackPanel>
-
-    <!-- 拖曳區 -->
-    <Grid Grid.Row="1" Height="180" Margin="0,20,0,0">
-      <Rectangle x:Name="DropOutline" RadiusX="14" RadiusY="14"
-                 Stroke="{StaticResource BoxBorder}" StrokeThickness="1.6"
-                 StrokeDashArray="5 4" Fill="{StaticResource Surface}"/>
-
-      <!-- 空狀態 -->
-      <StackPanel x:Name="DropEmpty" HorizontalAlignment="Center" VerticalAlignment="Center">
-        <TextBlock Text="把簡體 EPUB 拖到這裡（可多檔）" FontSize="16" Foreground="{StaticResource InkSoft}"
-                   HorizontalAlignment="Center"/>
-        <Button Content="選擇檔案…" Style="{StaticResource SecondaryButton}"
-                HorizontalAlignment="Center" Margin="0,14,0,0" Click="OnBrowse"/>
+      <!-- 標題 -->
+      <StackPanel Grid.Row="0">
+        <TextBlock Text="直排轉換器" Style="{StaticResource Title}"/>
+        <TextBlock Text="簡體 EPUB　→　繁體直排 EPUB / Kindle MOBI" Style="{StaticResource Subtitle}"/>
       </StackPanel>
 
-      <!-- 已選佇列 -->
-      <Grid x:Name="DropList" Visibility="Collapsed" Margin="16,14">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="*"/>
-          <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
-          <ItemsControl x:Name="FileList">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <DockPanel Margin="0,2">
-                  <TextBlock Text="·　" Foreground="{StaticResource Accent}" DockPanel.Dock="Left"/>
-                  <TextBlock Text="{Binding}" FontSize="13" Foreground="{StaticResource Ink}"
-                             TextTrimming="CharacterEllipsis" ToolTip="{Binding}"/>
-                </DockPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </ScrollViewer>
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,0" VerticalAlignment="Center">
-          <TextBlock x:Name="FileCount" Style="{StaticResource SectionLabel}" VerticalAlignment="Center"/>
-          <Button Content="加入更多…" Style="{StaticResource SecondaryButton}" Height="30" Margin="14,0,0,0" Click="OnBrowse"/>
-          <Button Content="清除" Style="{StaticResource SecondaryButton}" Height="30" Margin="8,0,0,0" Click="OnClear"/>
+      <!-- 拖曳區 -->
+      <Grid Grid.Row="1" Height="180" Margin="0,20,0,0">
+        <Rectangle x:Name="DropOutline" RadiusX="14" RadiusY="14"
+                   Stroke="{StaticResource BoxBorder}" StrokeThickness="1.6"
+                   StrokeDashArray="5 4" Fill="{StaticResource Surface}"/>
+
+        <!-- 空狀態 -->
+        <StackPanel x:Name="DropEmpty" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock Text="把簡體 EPUB 拖到這裡（可多檔）" FontSize="16" Foreground="{StaticResource InkSoft}"
+                     HorizontalAlignment="Center"/>
+          <Button Content="選擇檔案…" Style="{StaticResource SecondaryButton}"
+                  HorizontalAlignment="Center" Margin="0,14,0,0" Click="OnBrowse"/>
         </StackPanel>
+
+        <!-- 已選佇列 -->
+        <Grid x:Name="DropList" Visibility="Collapsed" Margin="16,14">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
+            <ItemsControl x:Name="FileList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel Margin="0,2">
+                    <TextBlock Text="·　" Foreground="{StaticResource Accent}" DockPanel.Dock="Left"/>
+                    <TextBlock Text="{Binding}" FontSize="13" Foreground="{StaticResource Ink}"
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding}"/>
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,0" VerticalAlignment="Center">
+            <TextBlock x:Name="FileCount" Style="{StaticResource SectionLabel}" VerticalAlignment="Center"/>
+            <Button Content="加入更多…" Style="{StaticResource SecondaryButton}" Height="30" Margin="14,0,0,0" Click="OnBrowse"/>
+            <Button Content="清除" Style="{StaticResource SecondaryButton}" Height="30" Margin="8,0,0,0" Click="OnClear"/>
+          </StackPanel>
+        </Grid>
       </Grid>
+
+      <!-- 設定面板 -->
+      <Border Grid.Row="2" Margin="0,18,0,0" CornerRadius="12" Padding="20,18"
+              Background="{StaticResource Surface}" BorderBrush="{StaticResource Hairline}" BorderThickness="1">
+        <StackPanel>
+          <!-- 輸出格式 -->
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="輸出" Style="{StaticResource SectionLabel}" Width="54"/>
+            <CheckBox x:Name="ChkEpub" Content="EPUB" IsChecked="True" Margin="0,0,22,0"/>
+            <CheckBox x:Name="ChkMobi" Content="MOBI"/>
+          </StackPanel>
+
+          <!-- 輸出目錄 -->
+          <DockPanel Margin="0,16,0,0" LastChildFill="True">
+            <TextBlock Text="目錄" Style="{StaticResource SectionLabel}" Width="54" DockPanel.Dock="Left"/>
+            <Button Content="重設" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Height="30" Margin="8,0,0,0" Click="OnResetOutputDir"/>
+            <Button Content="選擇…" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Height="30" Click="OnPickOutputDir"/>
+            <TextBlock x:Name="OutputDirLabel" Text="與來源同目錄" Foreground="{StaticResource InkSoft}"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"
+                       ToolTip="輸出檔案放置的資料夾"/>
+          </DockPanel>
+
+          <!-- 轉換規則 -->
+          <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+            <TextBlock Text="規則" Style="{StaticResource SectionLabel}" Width="54"/>
+            <ComboBox x:Name="CmbRule" Width="260" Height="32" VerticalContentAlignment="Center"
+                      FontFamily="Microsoft JhengHei UI" FontSize="13"
+                      BorderBrush="{StaticResource BoxBorder}" Background="{StaticResource Surface}"
+                      ToolTip="OpenCC 簡轉繁規則">
+              <ComboBoxItem Tag="s2twp_jieba.json" IsSelected="True">台灣正體・含慣用詞（jieba 分詞）</ComboBoxItem>
+              <ComboBoxItem Tag="s2twp.json">台灣正體・含慣用詞</ComboBoxItem>
+              <ComboBoxItem Tag="s2tw.json">台灣正體（僅字形）</ComboBoxItem>
+              <ComboBoxItem Tag="s2t.json">一般繁體</ComboBoxItem>
+              <ComboBoxItem Tag="s2hk.json">香港繁體</ComboBoxItem>
+            </ComboBox>
+          </StackPanel>
+
+          <!-- 字型 -->
+          <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+            <TextBlock Text="字型" Style="{StaticResource SectionLabel}" Width="54"/>
+            <RadioButton x:Name="RbSerif" Content="宋體" IsChecked="True" GroupName="font" Margin="0,0,22,0"/>
+            <RadioButton x:Name="RbSans"  Content="黑體" GroupName="font"/>
+          </StackPanel>
+
+          <Border Height="1" Background="{StaticResource Hairline}" Margin="0,16,0,0"/>
+
+          <!-- 直排 -->
+          <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+            <TextBlock Text="排版" Style="{StaticResource SectionLabel}" Width="54"/>
+            <CheckBox x:Name="ChkVertical" Content="直排（不勾為橫排）" IsChecked="True"
+                      Checked="OnVerticalToggled" Unchecked="OnVerticalToggled"/>
+          </StackPanel>
+
+          <!-- 直排細項 -->
+          <StackPanel Orientation="Horizontal" Margin="54,12,0,0">
+            <CheckBox x:Name="ChkFullWidth" Content="標點轉全形" IsChecked="True" Margin="0,0,20,0"/>
+            <CheckBox x:Name="ChkTcy" Content="數字縱中橫" IsChecked="True" Margin="0,0,20,0"/>
+            <CheckBox x:Name="ChkQuotes" Content="引號正規化" IsChecked="True"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- 主按鈕 -->
+      <Button Grid.Row="3" x:Name="BtnConvert" Content="開始轉換"
+              Style="{StaticResource PrimaryButton}" Margin="0,18,0,0"
+              Click="OnConvert" IsEnabled="False"/>
+
+      <!-- 記錄 -->
+      <!-- 記錄區放在 Canvas 裡：Canvas 不向外要求高度，所以記錄區的高度只由視窗決定，
+           不會隨文字變多而長高、把下方按鈕擠出視窗；文字多時在記錄區內部捲動 -->
+      <Canvas Grid.Row="4" x:Name="LogHost" Margin="0,16,0,0">
+        <TextBox x:Name="Log" Style="{StaticResource LogBox}"
+                 Width="{Binding ActualWidth, ElementName=LogHost}"
+                 Height="{Binding ActualHeight, ElementName=LogHost}"/>
+      </Canvas>
+
+      <!-- 頁尾 -->
+      <Button Grid.Row="5" x:Name="BtnOpenFolder" Content="開啟輸出資料夾"
+              Style="{StaticResource SecondaryButton}" Margin="0,14,0,0"
+              HorizontalAlignment="Left" Click="OnOpenFolder" IsEnabled="False"/>
     </Grid>
-
-    <!-- 設定面板 -->
-    <Border Grid.Row="2" Margin="0,18,0,0" CornerRadius="12" Padding="20,18"
-            Background="{StaticResource Surface}" BorderBrush="{StaticResource Hairline}" BorderThickness="1">
-      <StackPanel>
-        <!-- 輸出格式 -->
-        <StackPanel Orientation="Horizontal">
-          <TextBlock Text="輸出" Style="{StaticResource SectionLabel}" Width="54"/>
-          <CheckBox x:Name="ChkEpub" Content="EPUB" IsChecked="True" Margin="0,0,22,0"/>
-          <CheckBox x:Name="ChkMobi" Content="MOBI"/>
-        </StackPanel>
-
-        <!-- 輸出目錄 -->
-        <DockPanel Margin="0,16,0,0" LastChildFill="True">
-          <TextBlock Text="目錄" Style="{StaticResource SectionLabel}" Width="54" DockPanel.Dock="Left"/>
-          <Button Content="重設" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Height="30" Margin="8,0,0,0" Click="OnResetOutputDir"/>
-          <Button Content="選擇…" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Height="30" Click="OnPickOutputDir"/>
-          <TextBlock x:Name="OutputDirLabel" Text="與來源同目錄" Foreground="{StaticResource InkSoft}"
-                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"
-                     ToolTip="輸出檔案放置的資料夾"/>
-        </DockPanel>
-
-        <!-- 轉換規則 -->
-        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-          <TextBlock Text="規則" Style="{StaticResource SectionLabel}" Width="54"/>
-          <ComboBox x:Name="CmbRule" Width="260" Height="32" VerticalContentAlignment="Center"
-                    FontFamily="Microsoft JhengHei UI" FontSize="13"
-                    BorderBrush="{StaticResource BoxBorder}" Background="{StaticResource Surface}"
-                    ToolTip="OpenCC 簡轉繁規則">
-            <ComboBoxItem Tag="s2twp_jieba.json" IsSelected="True">台灣正體・含慣用詞（jieba 分詞）</ComboBoxItem>
-            <ComboBoxItem Tag="s2twp.json">台灣正體・含慣用詞</ComboBoxItem>
-            <ComboBoxItem Tag="s2tw.json">台灣正體（僅字形）</ComboBoxItem>
-            <ComboBoxItem Tag="s2t.json">一般繁體</ComboBoxItem>
-            <ComboBoxItem Tag="s2hk.json">香港繁體</ComboBoxItem>
-          </ComboBox>
-        </StackPanel>
-
-        <!-- 字型 -->
-        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-          <TextBlock Text="字型" Style="{StaticResource SectionLabel}" Width="54"/>
-          <RadioButton x:Name="RbSerif" Content="宋體" IsChecked="True" GroupName="font" Margin="0,0,22,0"/>
-          <RadioButton x:Name="RbSans"  Content="黑體" GroupName="font"/>
-        </StackPanel>
-
-        <Border Height="1" Background="{StaticResource Hairline}" Margin="0,16,0,0"/>
-
-        <!-- 直排 -->
-        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-          <TextBlock Text="排版" Style="{StaticResource SectionLabel}" Width="54"/>
-          <CheckBox x:Name="ChkVertical" Content="直排（不勾為橫排）" IsChecked="True"
-                    Checked="OnVerticalToggled" Unchecked="OnVerticalToggled"/>
-        </StackPanel>
-
-        <!-- 直排細項 -->
-        <StackPanel Orientation="Horizontal" Margin="54,12,0,0">
-          <CheckBox x:Name="ChkFullWidth" Content="標點轉全形" IsChecked="True" Margin="0,0,20,0"/>
-          <CheckBox x:Name="ChkTcy" Content="數字縱中橫" IsChecked="True" Margin="0,0,20,0"/>
-          <CheckBox x:Name="ChkQuotes" Content="引號正規化" IsChecked="True"/>
-        </StackPanel>
-      </StackPanel>
-    </Border>
-
-    <!-- 主按鈕 -->
-    <Button Grid.Row="3" x:Name="BtnConvert" Content="開始轉換"
-            Style="{StaticResource PrimaryButton}" Margin="0,18,0,0"
-            Click="OnConvert" IsEnabled="False"/>
-
-    <!-- 記錄 -->
-    <TextBox Grid.Row="4" x:Name="Log" Style="{StaticResource LogBox}" Margin="0,16,0,0"/>
-
-    <!-- 頁尾 -->
-    <Button Grid.Row="5" x:Name="BtnOpenFolder" Content="開啟輸出資料夾"
-            Style="{StaticResource SecondaryButton}" Margin="0,14,0,0"
-            HorizontalAlignment="Left" Click="OnOpenFolder" IsEnabled="False"/>
-  </Grid>
+  </ScrollViewer>
 </Window>
