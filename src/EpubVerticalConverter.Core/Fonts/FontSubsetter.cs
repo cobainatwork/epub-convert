@@ -8,8 +8,8 @@ public sealed class FontSubsetter
     private readonly string _hbSubsetExe;
     public FontSubsetter(string hbSubsetExePath) => _hbSubsetExe = hbSubsetExePath;
 
-    /// <summary>回傳子集化後字型的位元組。chars 為全書使用到的字元集合。</summary>
-    public byte[] Subset(string sourceFontPath, IReadOnlyCollection<char> chars)
+    /// <summary>回傳子集化後字型的位元組。usedRunes 為全書使用到的字（以碼位為單位，BMP 以外的罕用字才不會被拆成兩半）。</summary>
+    public byte[] Subset(string sourceFontPath, IReadOnlyCollection<Rune> usedRunes)
     {
         if (!File.Exists(_hbSubsetExe))
             throw new FileNotFoundException($"找不到 hb-subset.exe：{_hbSubsetExe}");
@@ -18,7 +18,7 @@ public sealed class FontSubsetter
         var outFile = Path.GetTempFileName();
         try
         {
-            File.WriteAllText(textFile, new string(chars.ToArray()), new UTF8Encoding(false));
+            File.WriteAllText(textFile, string.Concat(usedRunes), new UTF8Encoding(false));
 
             var result = ExternalProcess.Run(_hbSubsetExe,
                 sourceFontPath,

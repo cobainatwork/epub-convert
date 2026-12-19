@@ -87,6 +87,15 @@ public static class MinimalEpub
         return reader.ReadToEnd();
     }
 
+    /// <summary>讀出壓縮檔中檔名以 nameSuffix 結尾的項目原始位元組（字型等非文字內容）。</summary>
+    public static byte[] ReadEntryBytes(ZipArchive zip, string nameSuffix)
+    {
+        using var entry = zip.Entries.First(e => e.FullName.EndsWith(nameSuffix)).Open();
+        using var bytes = new MemoryStream();
+        entry.CopyTo(bytes);
+        return bytes.ToArray();
+    }
+
     /// <summary>在壓縮檔中寫入一個 UTF-8 文字項目（供需要自組不合規 EPUB 的測試共用）。</summary>
     public static void AddEntry(ZipArchive zip, string name, string content,
         CompressionLevel level = CompressionLevel.Optimal)

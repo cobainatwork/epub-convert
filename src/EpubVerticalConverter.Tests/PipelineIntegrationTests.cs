@@ -68,6 +68,21 @@ public class PipelineIntegrationTests
         Assert.Equal(1, CountOf(ReadEntry(zip, "content.opf"), "id=\"embeddedfont\""));
     }
 
+    [Theory]
+    [InlineData(FontChoice.Serif)]
+    [InlineData(FontChoice.Sans)]
+    public void Embedded_font_keeps_every_rare_character_beyond_the_basic_plane(FontChoice sourceFont)
+    {
+        // 𠮷 U+20BB7 與 𠮟 U+20B9F 的 UTF-16 高位代理相同（D842）；以前只有先出現的那個進得了嵌入字型
+        using var zip = ZipFile.OpenRead(Convert("<p>𠮷野家與𠮟責</p>", new ConversionOptions { OutputEpub = true, OutputMobi = false, Font = sourceFont }));
+
+        var embeddedCodePoints = FontCmap.CodePoints(ReadEntryBytes(zip, "embedded.ttf"));
+        Assert.Contains(0x91CE, embeddedCodePoints);        // 野
+        Assert.DoesNotContain(0x2000B, embeddedCodePoints); // 𠀋：來源字型有、書中沒有，子集不該帶
+        Assert.Contains(0x20BB7, embeddedCodePoints);       // 𠮷
+        Assert.Contains(0x20B9F, embeddedCodePoints);       // 𠮟
+    }
+
     private static string ConvertAgain(string epub, string outputName)
     {
         var outEpub = Path.Combine(Path.GetDirectoryName(epub)!, outputName);

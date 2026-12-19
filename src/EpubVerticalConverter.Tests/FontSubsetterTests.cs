@@ -9,8 +9,8 @@ public class FontSubsetterTests
     public void Subset_is_small_and_retains_vertical_tables()
     {
         var tools = TestEnv.Tools();
-        var chars = new HashSet<char>("繁體中文「」。，2024".ToCharArray());
-        var bytes = new FontSubsetter(tools.HbSubsetExePath).Subset(tools.SerifFontPath, chars);
+        var usedRunes = "繁體中文「」。，2024".EnumerateRunes().ToHashSet();
+        var bytes = new FontSubsetter(tools.HbSubsetExePath).Subset(tools.SerifFontPath, usedRunes);
 
         Assert.True(bytes.Length < 300_000, $"子集過大：{bytes.Length}");
         // TrueType（glyf）字型 magic 為 0x00010000；Kindle 才能算繪內嵌字型（CFF 不可靠）
