@@ -72,8 +72,8 @@ public sealed class EpubPackage : IDisposable
     private List<string> SpineContentDocuments(List<XElement> manifestItems)
     {
         var itemsById = manifestItems.ToDictionary(
-            i => i.Attribute("id")!.Value,
-            i => (href: i.Attribute("href")!.Value, type: i.Attribute("media-type")?.Value ?? ""));
+            i => RequiredAttribute(i, "id"),
+            i => (href: RequiredAttribute(i, "href"), type: i.Attribute("media-type")?.Value ?? ""));
 
         var documents = new List<string>();
         foreach (var idref in OpfDoc.Descendants(Opf + "itemref").Select(r => r.Attribute("idref")?.Value))
@@ -92,7 +92,11 @@ public sealed class EpubPackage : IDisposable
             .Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("nav");
 
     private string? PathOf(XElement? manifestItem) =>
-        manifestItem == null ? null : AbsolutePath(manifestItem.Attribute("href")!.Value);
+        manifestItem == null ? null : AbsolutePath(RequiredAttribute(manifestItem, "href"));
+
+    private static string RequiredAttribute(XElement manifestItem, string name) =>
+        manifestItem.Attribute(name)?.Value
+        ?? throw new InvalidDataException($"非法 EPUB：manifest 項目缺少 {name} 屬性。");
 
     private string AbsolutePath(string href) =>
         Path.GetFullPath(Path.Combine(OpfDir, href.Replace('/', Path.DirectorySeparatorChar)));

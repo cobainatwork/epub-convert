@@ -11,15 +11,15 @@ public static class MinimalEpub
         var path = Path.Combine(dir, "sample.epub");
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
 
-        Add(zip, "mimetype", "application/epub+zip", CompressionLevel.NoCompression);
-        Add(zip, "META-INF/container.xml",
+        AddEntry(zip, "mimetype", "application/epub+zip", CompressionLevel.NoCompression);
+        AddEntry(zip, "META-INF/container.xml",
             """
             <?xml version="1.0"?>
             <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
               <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
             </container>
             """);
-        Add(zip, "OEBPS/content.opf",
+        AddEntry(zip, "OEBPS/content.opf",
             """
             <?xml version="1.0" encoding="utf-8"?>
             <package xmlns="http://www.idpf.org/2007/opf" xmlns:opf="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bid">
@@ -36,7 +36,7 @@ public static class MinimalEpub
               <spine toc="ncx"><itemref idref="c1"/></spine>
             </package>
             """);
-        Add(zip, "OEBPS/toc.ncx",
+        AddEntry(zip, "OEBPS/toc.ncx",
             """
             <?xml version="1.0" encoding="utf-8"?>
             <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
@@ -50,14 +50,14 @@ public static class MinimalEpub
               </navMap>
             </ncx>
             """);
-        Add(zip, "OEBPS/text/ch1.xhtml",
+        AddEntry(zip, "OEBPS/text/ch1.xhtml",
             $$"""
             <?xml version="1.0" encoding="utf-8"?>
             <!DOCTYPE html>
             <html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN" xml:lang="zh-CN"><head><title>ch1</title></head>
             <body>{{bodyHtml}}</body></html>
             """);
-        Add(zip, "OEBPS/style.css", "/* 简体注释 */\nbody { line-height: 1.5; }\n");
+        AddEntry(zip, "OEBPS/style.css", "/* 简体注释 */\nbody { line-height: 1.5; }\n");
         var png = System.Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMEAYHcuOEAAAAASUVORK5CYII=");
         var e = zip.CreateEntry("OEBPS/images/p.png");
@@ -65,7 +65,8 @@ public static class MinimalEpub
         return path;
     }
 
-    private static void Add(ZipArchive zip, string name, string content,
+    /// <summary>在壓縮檔中寫入一個 UTF-8 文字項目（供需要自組不合規 EPUB 的測試共用）。</summary>
+    public static void AddEntry(ZipArchive zip, string name, string content,
         CompressionLevel level = CompressionLevel.Optimal)
     {
         var e = zip.CreateEntry(name, level);
