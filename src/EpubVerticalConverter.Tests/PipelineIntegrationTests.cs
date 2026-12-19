@@ -2,6 +2,7 @@ using EpubVerticalConverter.Core.Pipeline;
 using EpubVerticalConverter.Tests.TestData;
 using System.IO.Compression;
 using Xunit;
+using static EpubVerticalConverter.Tests.TestData.MinimalEpub;
 
 public class PipelineIntegrationTests
 {
@@ -16,8 +17,6 @@ public class PipelineIntegrationTests
             MinimalEpub.Create(dir, bodyHtml), outEpub, opts, new Progress<string>(_ => { }));
         return outEpub;
     }
-
-    private static string ReadEntry(ZipArchive zip, string nameSuffix) => MinimalEpub.ReadEntry(zip, nameSuffix);
 
     [Fact]
     public void Full_pipeline_produces_vertical_epub()
@@ -153,6 +152,18 @@ public class PipelineIntegrationTests
         var html = ReadEntry(zip, "ch1.xhtml");
         Assert.Contains("軟件", html);       // s2tw：僅字形（软→軟）
         Assert.DoesNotContain("軟體", html); // 非 s2twp 的慣用詞轉換
+    }
+
+    [Fact]
+    public void Refuses_to_run_without_any_output_format()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var outEpub = Path.Combine(dir, "out.epub");
+
+        Assert.Throws<ArgumentException>(() => new ConversionPipeline(TestEnv.Tools()).Run(
+            MinimalEpub.Create(dir), outEpub,
+            new ConversionOptions { OutputEpub = false, OutputMobi = false }, new Progress<string>(_ => { })));
+        Assert.False(File.Exists(outEpub));
     }
 
     [Fact]

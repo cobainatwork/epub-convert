@@ -95,13 +95,7 @@
             <ComboBox x:Name="CmbRule" Width="260" Height="32" VerticalContentAlignment="Center"
                       FontFamily="Microsoft JhengHei UI" FontSize="13"
                       BorderBrush="{StaticResource BoxBorder}" Background="{StaticResource Surface}"
-                      ToolTip="OpenCC 簡轉繁規則">
-              <ComboBoxItem Tag="s2twp_jieba.json" IsSelected="True">台灣正體・含慣用詞（jieba 分詞）</ComboBoxItem>
-              <ComboBoxItem Tag="s2twp.json">台灣正體・含慣用詞</ComboBoxItem>
-              <ComboBoxItem Tag="s2tw.json">台灣正體（僅字形）</ComboBoxItem>
-              <ComboBoxItem Tag="s2t.json">一般繁體</ComboBoxItem>
-              <ComboBoxItem Tag="s2hk.json">香港繁體</ComboBoxItem>
-            </ComboBox>
+                      ToolTip="OpenCC 簡轉繁規則"/>  <!-- 項目由 Core 的 ConversionRule.All 產生，見 MainWindow.xaml.cs -->
           </StackPanel>
 
           <!-- 字型 -->

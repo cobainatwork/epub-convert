@@ -18,7 +18,7 @@ public sealed class ConversionPipeline
 
     public void Run(string inputEpub, string outputEpub, ConversionOptions opts, IProgress<string> progress)
     {
-        if (!opts.OutputEpub && !opts.OutputMobi)
+        if (!opts.HasOutput)
             throw new ArgumentException("至少須選取一種輸出格式（OutputEpub 或 OutputMobi）。");
 
         progress.Report("載入 EPUB…");
@@ -28,7 +28,7 @@ public sealed class ConversionPipeline
         var textConv = new TextConverter(conv);
         var punct = new PunctuationNormalizer(
             fullWidthPunctuation: opts.FullWidthPunctuation,
-            tcyDigits: opts.Vertical && opts.TcyDigits,   // 縱中橫只在直排有意義
+            tcyDigits: opts.AppliesTcyDigits,
             normalizeQuotes: opts.NormalizeQuotes);
 
         progress.Report("轉換內文…");

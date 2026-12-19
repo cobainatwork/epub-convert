@@ -5,18 +5,31 @@ public enum FontChoice { Serif, Sans }
 /// <summary>轉換行為選項。</summary>
 public sealed class ConversionOptions
 {
-    public const string DefaultOpenCcConfig = "s2twp_jieba.json";
-
     public bool OutputEpub { get; init; } = true;
     public bool OutputMobi { get; init; } = false;
     /// <summary>直排（vertical-rl）。關閉則維持橫排：不套用直排 CSS/OPF 方向、不嵌入字型、不做縱中橫。簡→繁轉換不受影響。</summary>
     public bool Vertical { get; init; } = true;
     public FontChoice Font { get; init; } = FontChoice.Serif;
-    /// <summary>OpenCC 簡轉繁設定檔名（位於 opencc-data）。預設台灣正體含慣用詞＋jieba。</summary>
-    public string OpenCcConfig { get; init; } = DefaultOpenCcConfig;
+    /// <summary>OpenCC 簡轉繁設定檔名（位於 opencc-data）。可選的規則見 <see cref="ConversionRule.All"/>。</summary>
+    public string OpenCcConfig { get; init; } = ConversionRule.Default.OpenCcConfig;
     public bool FullWidthPunctuation { get; init; } = true;
     public bool TcyDigits { get; init; } = true;
     public bool NormalizeQuotes { get; init; } = true;
+
+    // 以下是選項之間的規則，集中在這裡而不由呼叫端各自再寫一次：
+    // 轉換流程用 HasOutput 與 AppliesTcyDigits；畫面用 HasOutput 與兩個 …Available 決定控制項能不能用。
+
+    /// <summary>至少選了一種輸出格式；否則沒有東西可產出。</summary>
+    public bool HasOutput => OutputEpub || OutputMobi;
+
+    /// <summary>縱中橫只在直排可用；橫排時這個設定沒有作用。</summary>
+    public bool TcyDigitsAvailable => Vertical;
+
+    /// <summary>嵌入字型的選擇只在直排可用；橫排不嵌入字型。</summary>
+    public bool FontChoiceAvailable => Vertical;
+
+    /// <summary>這次轉換是否實際套用縱中橫。</summary>
+    public bool AppliesTcyDigits => TcyDigitsAvailable && TcyDigits;
 }
 
 /// <summary>外部工具與資產的絕對路徑（由 App 注入；測試指向輸出目錄下的 assets）。</summary>

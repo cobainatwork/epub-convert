@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
 using EpubVerticalConverter.Core.Pipeline;
 using Microsoft.Win32;
@@ -17,6 +16,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        CmbRule.ItemsSource = ConversionRule.All;
+        CmbRule.SelectedItem = ConversionRule.Default;
         // 螢幕工作區比預設視窗矮時（小筆電、高顯示縮放）不要開得比螢幕高，否則下緣會落在螢幕外
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
     }
@@ -108,14 +109,14 @@ public partial class MainWindow : Window
     private async void OnConvert(object s, RoutedEventArgs e)
     {
         if (_inputs.Count == 0) return;
-        if (ChkEpub.IsChecked != true && ChkMobi.IsChecked != true)
+        var opts = ReadOptions();
+        if (!opts.HasOutput)
         {
             MessageBox.Show("請至少選一種輸出格式（EPUB 或 MOBI）。"); return;
         }
         BtnConvert.IsEnabled = false;
         Log.Clear();
 
-        var opts = ReadOptions();
         var inputs = _inputs.ToList();
         var outDir = _outputDirOverride;
         _folderToOpen = outDir ?? Path.GetDirectoryName(inputs[0]);
@@ -142,7 +143,7 @@ public partial class MainWindow : Window
         OutputEpub = ChkEpub.IsChecked == true,
         OutputMobi = ChkMobi.IsChecked == true,
         Vertical = ChkVertical.IsChecked == true,
-        OpenCcConfig = (CmbRule.SelectedItem as ComboBoxItem)?.Tag as string ?? ConversionOptions.DefaultOpenCcConfig,
+        OpenCcConfig = ((ConversionRule?)CmbRule.SelectedItem ?? ConversionRule.Default).OpenCcConfig,
         Font = RbSans.IsChecked == true ? FontChoice.Sans : FontChoice.Serif,
         FullWidthPunctuation = ChkFullWidth.IsChecked == true,
         TcyDigits = ChkTcy.IsChecked == true,
@@ -158,9 +159,9 @@ public partial class MainWindow : Window
     private void OnVerticalToggled(object s, RoutedEventArgs e)
     {
         if (ChkTcy is null) return;   // 載入期 Checked 事件可能早於其他控制項建立
-        var v = ChkVertical.IsChecked == true;
-        ChkTcy.IsEnabled = v;
-        RbSerif.IsEnabled = v;
-        RbSans.IsEnabled = v;
+        var opts = ReadOptions();
+        ChkTcy.IsEnabled = opts.TcyDigitsAvailable;
+        RbSerif.IsEnabled = opts.FontChoiceAvailable;
+        RbSans.IsEnabled = opts.FontChoiceAvailable;
     }
 }
