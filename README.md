@@ -74,7 +74,7 @@ dotnet test
 ## 第三方資產與授權
 
 - **思源宋體 / 黑體（Noto Serif/Sans CJK TC）**：SIL Open Font License 1.1。（隨附前已由 OTF 轉為 TTF。）
-- **OpenCC 1.3.1**：Apache License 2.0。
+- **OpenCC 1.4.2**：Apache License 2.0。
 - **HarfBuzz（hb-subset）**：Old MIT License；隨附之 GLib DLL 為 LGPL。
 - **kindlegen.exe**：Amazon 專有，未隨附，使用者自備。
 

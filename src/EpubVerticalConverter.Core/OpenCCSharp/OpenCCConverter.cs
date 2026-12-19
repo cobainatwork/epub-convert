@@ -6,7 +6,7 @@ using System.Text;
 namespace OpenCCSharp
 {
     /// <summary>
-    /// OpenCC 簡繁轉換的 P/Invoke 綁定（對應自建的 OpenCC 1.3.1 opencc.dll，x64）。
+    /// OpenCC 簡繁轉換的 P/Invoke 綁定（對應自建的 OpenCC 1.4.2 opencc.dll，x64）。
     /// 典型用法：
     ///     var occ = new OpenCCConverter();
     ///     occ.Open("s2twp.json");           // 解析為「應用程式目錄\s2twp.json」
@@ -20,7 +20,7 @@ namespace OpenCCSharp
         // 標識一個 opencc 實例的指標
         private IntPtr ptrOpencc = IntPtr.Zero;
 
-        // 寬字元 API（OpenCC 1.3.x MSVC 版提供），可正確處理含非 ASCII 字元的設定檔路徑
+        // 寬字元 API（OpenCC 的 MSVC 版提供），可正確處理含非 ASCII 字元的設定檔路徑
         [DllImport("opencc", CharSet = CharSet.Unicode)]
         private static extern IntPtr opencc_open_w([MarshalAs(UnmanagedType.LPWStr)] string configFileName);
 
