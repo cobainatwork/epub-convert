@@ -24,7 +24,7 @@ public class VerticalCssInjectorTests
         Assert.Contains(opf.Descendants(o + "item"),
             i => i.Attribute("href")?.Value == VerticalCssInjector.CssFileName);
 
-        var css = File.ReadAllText(Path.Combine(Path.GetDirectoryName(pkg.OpfPath)!, VerticalCssInjector.CssFileName));
+        var css = File.ReadAllText(Path.Combine(pkg.OpfDir, VerticalCssInjector.CssFileName));
         Assert.Contains("writing-mode: vertical-rl", css);
         Assert.Contains("embedded.ttf", css);
     }

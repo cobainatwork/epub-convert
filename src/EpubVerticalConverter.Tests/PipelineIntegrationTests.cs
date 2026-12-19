@@ -5,24 +5,34 @@ using Xunit;
 
 public class PipelineIntegrationTests
 {
+    private static readonly ConversionOptions EpubOnly = new() { OutputEpub = true, OutputMobi = false };
+
+    /// <summary>以 MinimalEpub 為來源跑完整管線，回傳輸出 EPUB 的路徑（MOBI 會產生在同目錄）。</summary>
+    private static string Convert(string bodyHtml, ConversionOptions opts)
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var outEpub = Path.Combine(dir, "out.epub");
+        new ConversionPipeline(TestEnv.Tools()).Run(
+            MinimalEpub.Create(dir, bodyHtml), outEpub, opts, new Progress<string>(_ => { }));
+        return outEpub;
+    }
+
+    private static string ReadEntry(ZipArchive zip, string nameSuffix)
+    {
+        using var reader = new StreamReader(zip.Entries.First(e => e.FullName.EndsWith(nameSuffix)).Open());
+        return reader.ReadToEnd();
+    }
+
     [Fact]
     public void Full_pipeline_produces_vertical_epub()
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
-        var epub = MinimalEpub.Create(dir, "<p>他说“简体软件”2024年。</p>");
-        var outEpub = Path.Combine(dir, "out.epub");
+        using var zip = ZipFile.OpenRead(Convert("<p>他说“简体软件”2024年。</p>", EpubOnly));
 
-        var opts = new ConversionOptions { OutputEpub = true, OutputMobi = false };
-        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub, opts, new Progress<string>(_ => { }));
-
-        using var zip = ZipFile.OpenRead(outEpub);
         Assert.Equal("mimetype", zip.Entries[0].FullName);
         Assert.Contains(zip.Entries, e => e.FullName.EndsWith("vertical.css"));
         Assert.Contains(zip.Entries, e => e.FullName.EndsWith("embedded.ttf"));
 
-        var ch1 = zip.Entries.First(e => e.FullName.EndsWith("ch1.xhtml"));
-        using var r = new StreamReader(ch1.Open());
-        var html = r.ReadToEnd();
+        var html = ReadEntry(zip, "ch1.xhtml");
         Assert.Contains("簡體軟體", html);
         Assert.Contains("「", html);
         Assert.Contains("class=\"tcy\">2024", html);
@@ -32,124 +42,75 @@ public class PipelineIntegrationTests
     [Fact]
     public void Converts_ncx_navigation_labels_to_traditional()
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
-        var epub = MinimalEpub.Create(dir, "<p>简体</p>");   // MinimalEpub 的 toc.ncx 含「简体目录」
-        var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
-            new ConversionOptions { OutputEpub = true, OutputMobi = false },
-            new Progress<string>(_ => { }));
+        // MinimalEpub 的 toc.ncx 含「简体目录」
+        using var zip = ZipFile.OpenRead(Convert("<p>简体</p>", EpubOnly));
 
-        using var zip = ZipFile.OpenRead(outEpub);
-        var ncx = zip.Entries.First(e => e.FullName.EndsWith("toc.ncx"));
-        using var r = new StreamReader(ncx.Open());
-        var xml = r.ReadToEnd();
-        Assert.Contains("簡體目錄", xml);          // 已轉繁體
-        Assert.DoesNotContain("简体目录", xml);     // 不再是簡體
+        var ncx = ReadEntry(zip, "toc.ncx");
+        Assert.Contains("簡體目錄", ncx);
+        Assert.DoesNotContain("简体目录", ncx);
     }
 
     [Fact]
     public void Converts_opf_metadata_to_traditional()
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
-        var epub = MinimalEpub.Create(dir, "<p>简体</p>");   // metadata 含「简体书名」「简体作者」
-        var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
-            new ConversionOptions { OutputEpub = true, OutputMobi = false },
-            new Progress<string>(_ => { }));
+        // MinimalEpub 的 metadata 含「简体书名」「简体作者」
+        using var zip = ZipFile.OpenRead(Convert("<p>简体</p>", EpubOnly));
 
-        using var zip = ZipFile.OpenRead(outEpub);
-        var opf = zip.Entries.First(e => e.FullName.EndsWith("content.opf"));
-        using var r = new StreamReader(opf.Open());
-        var xml = r.ReadToEnd();
-        Assert.Contains("簡體書名", xml);
-        Assert.Contains("簡體作者", xml);
-        Assert.DoesNotContain("简体书名", xml);
+        var opf = ReadEntry(zip, "content.opf");
+        Assert.Contains("簡體書名", opf);
+        Assert.Contains("簡體作者", opf);
+        Assert.DoesNotContain("简体书名", opf);
     }
 
     [Fact]
     public void Sets_language_zh_tw_and_converts_file_as()
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
-        var epub = MinimalEpub.Create(dir, "<p>简体</p>");
-        var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
-            new ConversionOptions { OutputEpub = true, OutputMobi = false },
-            new Progress<string>(_ => { }));
+        using var zip = ZipFile.OpenRead(Convert("<p>简体</p>", EpubOnly));
 
-        using var zip = ZipFile.OpenRead(outEpub);
-        var opf = zip.Entries.First(e => e.FullName.EndsWith("content.opf"));
-        using var r = new StreamReader(opf.Open());
-        var xml = r.ReadToEnd();
-        Assert.Contains("zh-TW", xml);
-        Assert.DoesNotContain("zh-Hans", xml);
-        Assert.Contains("簡體作者排序", xml);        // file-as 排序鍵已轉繁
-        Assert.DoesNotContain("简体作者排序", xml);
+        var opf = ReadEntry(zip, "content.opf");
+        Assert.Contains("zh-TW", opf);
+        Assert.DoesNotContain("zh-Hans", opf);
+        Assert.Contains("簡體作者排序", opf);        // file-as 排序鍵已轉繁
+        Assert.DoesNotContain("简体作者排序", opf);
     }
 
     [Fact]
     public void Converts_chinese_in_css_files()
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
-        var epub = MinimalEpub.Create(dir, "<p>简体</p>");   // MinimalEpub 含 style.css「简体注释」
-        var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
-            new ConversionOptions { OutputEpub = true, OutputMobi = false },
-            new Progress<string>(_ => { }));
+        // MinimalEpub 的 style.css 含「简体注释」
+        using var zip = ZipFile.OpenRead(Convert("<p>简体</p>", EpubOnly));
 
-        using var zip = ZipFile.OpenRead(outEpub);
-        var css = zip.Entries.First(e => e.FullName.EndsWith("style.css"));
-        using var r = new StreamReader(css.Open());
-        var text = r.ReadToEnd();
-        Assert.Contains("簡體註釋", text);
-        Assert.DoesNotContain("简体注释", text);
+        var css = ReadEntry(zip, "style.css");
+        Assert.Contains("簡體註釋", css);
+        Assert.DoesNotContain("简体注释", css);
     }
 
     [Fact]
     public void Horizontal_mode_skips_vertical_layout_but_still_converts_to_traditional()
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
-        var epub = MinimalEpub.Create(dir, "<p>简体2024</p>");
-        var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
-            new ConversionOptions { Vertical = false, OutputEpub = true, OutputMobi = false },
-            new Progress<string>(_ => { }));
+        using var zip = ZipFile.OpenRead(Convert("<p>简体2024</p>",
+            new ConversionOptions { Vertical = false, OutputEpub = true, OutputMobi = false }));
 
-        using var zip = ZipFile.OpenRead(outEpub);
         // 橫排：不注入直排 CSS、不嵌入字型
         Assert.DoesNotContain(zip.Entries, e => e.FullName.EndsWith("vertical.css"));
         Assert.DoesNotContain(zip.Entries, e => e.FullName.EndsWith("embedded.ttf"));
 
-        var opf = zip.Entries.First(e => e.FullName.EndsWith("content.opf"));
-        using (var r = new StreamReader(opf.Open()))
-        {
-            var opfXml = r.ReadToEnd();
-            Assert.DoesNotContain("primary-writing-mode", opfXml);   // 不設直排
-            Assert.DoesNotContain("page-progression-direction", opfXml);
-        }
+        var opf = ReadEntry(zip, "content.opf");
+        Assert.DoesNotContain("primary-writing-mode", opf);   // 不設直排
+        Assert.DoesNotContain("page-progression-direction", opf);
 
-        var ch1 = zip.Entries.First(e => e.FullName.EndsWith("ch1.xhtml"));
-        using (var r2 = new StreamReader(ch1.Open()))
-        {
-            var html = r2.ReadToEnd();
-            Assert.Contains("簡體", html);              // 仍轉繁
-            Assert.DoesNotContain("class=\"tcy\"", html); // 橫排不做縱中橫
-        }
+        var html = ReadEntry(zip, "ch1.xhtml");
+        Assert.Contains("簡體", html);              // 仍轉繁
+        Assert.DoesNotContain("class=\"tcy\"", html); // 橫排不做縱中橫
     }
 
     [Fact]
     public void Uses_selected_opencc_config()
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
-        var epub = MinimalEpub.Create(dir, "<p>软件</p>");
-        var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
-            new ConversionOptions { OutputEpub = true, Vertical = true, OpenCcConfig = "s2tw.json" },
-            new Progress<string>(_ => { }));
+        using var zip = ZipFile.OpenRead(Convert("<p>软件</p>",
+            new ConversionOptions { OutputEpub = true, Vertical = true, OpenCcConfig = "s2tw.json" }));
 
-        using var zip = ZipFile.OpenRead(outEpub);
-        var ch1 = zip.Entries.First(e => e.FullName.EndsWith("ch1.xhtml"));
-        using var r = new StreamReader(ch1.Open());
-        var html = r.ReadToEnd();
+        var html = ReadEntry(zip, "ch1.xhtml");
         Assert.Contains("軟件", html);       // s2tw：僅字形（软→軟）
         Assert.DoesNotContain("軟體", html); // 非 s2twp 的慣用詞轉換
     }
@@ -157,13 +118,9 @@ public class PipelineIntegrationTests
     [Fact]
     public void Pipeline_with_mobi_only_produces_mobi_and_removes_epub()
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
-        var epub = MinimalEpub.Create(dir, "<p>简体2024</p>");
-        var outEpub = Path.Combine(dir, "out.epub");
-        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub,
-            new ConversionOptions { OutputMobi = true, OutputEpub = false },
-            new Progress<string>(_ => { }));
-        Assert.True(File.Exists(Path.Combine(dir, "out.mobi")));
+        var outEpub = Convert("<p>简体2024</p>", new ConversionOptions { OutputMobi = true, OutputEpub = false });
+
+        Assert.True(File.Exists(Path.ChangeExtension(outEpub, ".mobi")));
         Assert.False(File.Exists(outEpub));   // 中繼 EPUB 已刪除
     }
 }

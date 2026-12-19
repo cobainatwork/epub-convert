@@ -11,7 +11,7 @@ namespace EpubVerticalConverter.App;
 public partial class MainWindow : Window
 {
     private readonly List<string> _inputs = new();
-    private string? _outputDir;          // 開啟輸出資料夾用
+    private string? _folderToOpen;       // 最近一次轉換的輸出位置，供「開啟資料夾」按鈕使用
     private string? _outputDirOverride;  // 使用者指定的輸出目錄；null＝與來源同目錄
 
     public MainWindow() => InitializeComponent();
@@ -110,20 +110,10 @@ public partial class MainWindow : Window
         BtnConvert.IsEnabled = false;
         Log.Clear();
 
-        var opts = new ConversionOptions
-        {
-            OutputEpub = ChkEpub.IsChecked == true,
-            OutputMobi = ChkMobi.IsChecked == true,
-            Vertical = ChkVertical.IsChecked == true,
-            OpenCcConfig = (CmbRule.SelectedItem as ComboBoxItem)?.Tag as string ?? "s2twp_jieba.json",
-            Font = RbSans.IsChecked == true ? FontChoice.Sans : FontChoice.Serif,
-            FullWidthPunctuation = ChkFullWidth.IsChecked == true,
-            TcyDigits = ChkTcy.IsChecked == true,
-            NormalizeQuotes = ChkQuotes.IsChecked == true,
-        };
+        var opts = ReadOptions();
         var inputs = _inputs.ToList();
         var outDir = _outputDirOverride;
-        _outputDir = outDir ?? Path.GetDirectoryName(inputs[0]);
+        _folderToOpen = outDir ?? Path.GetDirectoryName(inputs[0]);
         var logPath = Path.Combine(Base, "logs", $"convert-{DateTime.Now:yyyyMMdd-HHmmss}.log");
         var progress = new Progress<string>(m => Log.AppendText(m + Environment.NewLine));
 
@@ -142,9 +132,21 @@ public partial class MainWindow : Window
         finally { BtnConvert.IsEnabled = true; }
     }
 
+    private ConversionOptions ReadOptions() => new()
+    {
+        OutputEpub = ChkEpub.IsChecked == true,
+        OutputMobi = ChkMobi.IsChecked == true,
+        Vertical = ChkVertical.IsChecked == true,
+        OpenCcConfig = (CmbRule.SelectedItem as ComboBoxItem)?.Tag as string ?? ConversionOptions.DefaultOpenCcConfig,
+        Font = RbSans.IsChecked == true ? FontChoice.Sans : FontChoice.Serif,
+        FullWidthPunctuation = ChkFullWidth.IsChecked == true,
+        TcyDigits = ChkTcy.IsChecked == true,
+        NormalizeQuotes = ChkQuotes.IsChecked == true,
+    };
+
     private void OnOpenFolder(object s, RoutedEventArgs e)
     {
-        if (_outputDir is not null) Process.Start("explorer.exe", _outputDir);
+        if (_folderToOpen is not null) Process.Start("explorer.exe", _folderToOpen);
     }
 
     // 橫排時，縱中橫與嵌入字型選擇無作用，停用以避免誤會

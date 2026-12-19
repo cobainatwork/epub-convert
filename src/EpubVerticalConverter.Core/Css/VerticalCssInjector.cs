@@ -1,14 +1,13 @@
 using System.Xml.Linq;
 using AngleSharp.Dom;
 using EpubVerticalConverter.Core.Epub;
+using static EpubVerticalConverter.Core.Epub.EpubNamespaces;
 
 namespace EpubVerticalConverter.Core.Css;
 
 /// <summary>產生直排 vertical.css 並修改 OPF（spine rtl、primary-writing-mode、manifest）；另提供把樣式連結注入內文檔的方法。</summary>
 public sealed class VerticalCssInjector
 {
-    private static readonly XNamespace Opf = "http://www.idpf.org/2007/opf";
-
     /// <summary>vertical.css 於 OPF 目錄下的檔名（亦即其 manifest href）。</summary>
     public const string CssFileName = "vertical.css";
 
@@ -36,30 +35,38 @@ public sealed class VerticalCssInjector
     /// <summary>寫出 vertical.css 並加入 manifest，設定 spine rtl 與 primary-writing-mode，最後保存 OPF。</summary>
     public void WriteCssAndPatchOpf(EpubPackage pkg, string fontFileName)
     {
-        var opfDir = Path.GetDirectoryName(pkg.OpfPath)!;
+        File.WriteAllText(Path.Combine(pkg.OpfDir, CssFileName), Css(fontFileName));
+        AddCssToManifest(pkg.OpfDoc);
+        SetRightToLeftPageProgression(pkg.OpfDoc);
+        DeclareVerticalWritingMode(pkg.OpfDoc);
+        pkg.SaveOpf();
+    }
 
-        // 1) 寫 vertical.css 並加入 manifest
-        File.WriteAllText(Path.Combine(opfDir, CssFileName), Css(fontFileName));
-        var manifest = pkg.OpfDoc.Descendants(Opf + "manifest").First();
-        if (!manifest.Elements(Opf + "item").Any(i => i.Attribute("href")?.Value == CssFileName))
-            manifest.Add(new XElement(Opf + "item",
-                new XAttribute("id", "verticalcss"),
-                new XAttribute("href", CssFileName),
-                new XAttribute("media-type", "text/css")));
+    private static void AddCssToManifest(XDocument opf)
+    {
+        var manifest = opf.Descendants(Opf + "manifest").First();
+        // 來源書若已由本工具轉過，manifest 內已有此項目，不重複加入
+        if (manifest.Elements(Opf + "item").Any(i => i.Attribute("href")?.Value == CssFileName)) return;
 
-        // 2) spine page-progression-direction="rtl"
-        pkg.OpfDoc.Descendants(Opf + "spine").First()
+        manifest.Add(new XElement(Opf + "item",
+            new XAttribute("id", "verticalcss"),
+            new XAttribute("href", CssFileName),
+            new XAttribute("media-type", "text/css")));
+    }
+
+    private static void SetRightToLeftPageProgression(XDocument opf) =>
+        opf.Descendants(Opf + "spine").First()
             .SetAttributeValue("page-progression-direction", "rtl");
 
-        // 3) primary-writing-mode（EPUB3 property + Kindle 相容 name）
-        var metadata = pkg.OpfDoc.Descendants(Opf + "metadata").First();
+    /// <summary>primary-writing-mode 同時以 EPUB3 的 property 與 Kindle 相容的 name 兩種寫法宣告。</summary>
+    private static void DeclareVerticalWritingMode(XDocument opf)
+    {
+        var metadata = opf.Descendants(Opf + "metadata").First();
         metadata.Add(new XElement(Opf + "meta",
             new XAttribute("property", "primary-writing-mode"), "vertical-rl"));
         metadata.Add(new XElement(Opf + "meta",
             new XAttribute("name", "primary-writing-mode"),
             new XAttribute("content", "vertical-rl")));
-
-        pkg.SaveOpf();
     }
 
     /// <summary>在已解析內文檔的 head 末尾加入指向 vertical.css 的樣式連結（cssHref 為相對路徑）。</summary>

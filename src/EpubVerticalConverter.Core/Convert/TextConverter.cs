@@ -6,8 +6,11 @@ namespace EpubVerticalConverter.Core.Convert;
 /// <summary>解析 XHTML，僅轉換文字節點（跳過 script/style），以 XHTML 形式序列化回字串。</summary>
 public sealed class TextConverter
 {
-    private static readonly HashSet<string> Skip =
+    private static readonly HashSet<string> NonProseElements =
         new(StringComparer.OrdinalIgnoreCase) { "script", "style" };
+
+    /// <summary>內容是程式碼或樣式而非文章的元素（script/style），其文字不可轉換。</summary>
+    internal static bool IsNonProseElement(IElement el) => NonProseElements.Contains(el.LocalName);
 
     // 含人類可讀文字的屬性，一併轉繁體
     private static readonly string[] TextAttrs = { "title", "alt", "aria-label", "summary" };
@@ -42,7 +45,7 @@ public sealed class TextConverter
             else if (child.NodeType == NodeType.Element)
             {
                 var el = (IElement)child;
-                if (Skip.Contains(el.LocalName)) continue;
+                if (IsNonProseElement(el)) continue;
                 ConvertElementAttributes(el);
                 WalkAndConvert(child);
             }

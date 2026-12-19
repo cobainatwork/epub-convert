@@ -6,6 +6,12 @@ namespace EpubVerticalConverter.Core.Convert;
 /// <summary>直排標點正規化：引號改直角引號、半形標點上下文式轉全形、連續數字包 tcy。</summary>
 public sealed class PunctuationNormalizer
 {
+    private static readonly Dictionary<char, char> HalfToFull = new()
+    {
+        ['!'] = '！', ['?'] = '？', [','] = '，', [':'] = '：',
+        [';'] = '；', ['('] = '（', [')'] = '）', ['.'] = '。',
+    };
+
     private readonly bool _fullWidth, _tcy, _quotes;
 
     public PunctuationNormalizer(bool fullWidthPunctuation, bool tcyDigits, bool normalizeQuotes)
@@ -14,12 +20,6 @@ public sealed class PunctuationNormalizer
         _tcy = tcyDigits;
         _quotes = normalizeQuotes;
     }
-
-    private static readonly Dictionary<char, char> HalfToFull = new()
-    {
-        ['!'] = '！', ['?'] = '？', [','] = '，', [':'] = '：',
-        [';'] = '；', ['('] = '（', [')'] = '）', ['.'] = '。',
-    };
 
     public void Normalize(INode root)
     {
@@ -40,9 +40,7 @@ public sealed class PunctuationNormalizer
             foreach (var c in n.ChildNodes)
             {
                 if (c is IText t) list.Add(t);
-                else if (c is IElement e &&
-                         !e.LocalName.Equals("script", StringComparison.OrdinalIgnoreCase) &&
-                         !e.LocalName.Equals("style", StringComparison.OrdinalIgnoreCase))
+                else if (c is IElement e && !TextConverter.IsNonProseElement(e))
                     Recurse(c);
             }
         }
@@ -77,14 +75,16 @@ public sealed class PunctuationNormalizer
             _ => '\0'
         };
         if (result == '\0') return false;
+        // 英文字母之間的 ’ 是撇號（don’t），不是引號
         if (c == '’' && IsLatin(prev) && IsLatin(next)) return false;
         return true;
     }
 
-    private bool TryFullWidth(char c, char? prev, char? next, out char result)
+    private static bool TryFullWidth(char c, char? prev, char? next, out char result)
     {
         result = '\0';
         if (!HalfToFull.TryGetValue(c, out var full)) return false;
+        // 數字之間的 . , : 是小數點、千分位、時間，保持半形
         if ((c == '.' || c == ',' || c == ':') && IsDigit(prev) && IsDigit(next)) return false;
         if (!(IsCjkCtx(prev) || IsCjkCtx(next))) return false;
         result = full;
@@ -94,5 +94,4 @@ public sealed class PunctuationNormalizer
     private static bool IsLatin(char? c) => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z';
     private static bool IsDigit(char? c) => c is >= '0' and <= '9';
     private static bool IsCjkCtx(char? c) => c.HasValue && Cjk.IsCjk(c.Value);
-
 }

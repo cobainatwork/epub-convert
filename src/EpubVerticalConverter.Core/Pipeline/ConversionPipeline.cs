@@ -5,14 +5,13 @@ using EpubVerticalConverter.Core.Css;
 using EpubVerticalConverter.Core.Epub;
 using EpubVerticalConverter.Core.Fonts;
 using EpubVerticalConverter.Core.Mobi;
+using static EpubVerticalConverter.Core.Epub.EpubNamespaces;
 
 namespace EpubVerticalConverter.Core.Pipeline;
 
 /// <summary>串接整個直排轉換流程：載入 → 轉繁（內文/目錄/metadata/CSS）→（直排）嵌字型＋注入 CSS → 打包 →（選用）MOBI。</summary>
 public sealed class ConversionPipeline
 {
-    private static readonly XNamespace Opf = "http://www.idpf.org/2007/opf";
-    private static readonly XNamespace Dc = "http://purl.org/dc/elements/1.1/";
     private const string EmbeddedFontName = "embedded.ttf";
 
     private readonly Toolset _tools;
@@ -28,14 +27,17 @@ public sealed class ConversionPipeline
 
         using var conv = OpenConverter(opts);
         var textConv = new TextConverter(conv);
-        var punct = new PunctuationNormalizer(opts.FullWidthPunctuation, opts.Vertical && opts.TcyDigits, opts.NormalizeQuotes);
+        var punct = new PunctuationNormalizer(
+            fullWidthPunctuation: opts.FullWidthPunctuation,
+            tcyDigits: opts.Vertical && opts.TcyDigits,   // 縱中橫只在直排有意義
+            normalizeQuotes: opts.NormalizeQuotes);
 
         progress.Report("轉換內文…");
         ConvertMetadata(pkg, conv);
         ConvertStylesheets(pkg, conv);
         // 直排時，內文檔在同一輪解析中即注入 vertical.css 連結（避免事後重新解析）
         var verticalCssPath = opts.Vertical
-            ? Path.Combine(Path.GetDirectoryName(pkg.OpfPath)!, VerticalCssInjector.CssFileName)
+            ? Path.Combine(pkg.OpfDir, VerticalCssInjector.CssFileName)
             : null;
         var usedChars = ConvertContentDocuments(pkg, textConv, punct, verticalCssPath);
 

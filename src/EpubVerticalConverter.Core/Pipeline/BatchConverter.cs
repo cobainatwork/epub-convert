@@ -19,42 +19,50 @@ public sealed class BatchConverter
     {
         using var log = logFilePath is null ? null : CreateLog(logFilePath);
 
-        void Report(string m)
+        // 批次與內層管線的訊息都同時送往 UI 進度與日誌
+        var report = new ForwardProgress(message =>
         {
-            progress.Report(m);
-            log?.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {m}");
-        }
-
-        // 內層管線訊息同步轉發到 UI 進度與日誌
-        var inner = new ForwardProgress(Report);
+            progress.Report(message);
+            log?.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {message}");
+        });
 
         var results = new List<BatchItemResult>(inputs.Count);
         for (int i = 0; i < inputs.Count; i++)
         {
-            var input = inputs[i];
-            Report($"[{i + 1}/{inputs.Count}] {Path.GetFileName(input)}");
-            try
-            {
-                var dir = string.IsNullOrWhiteSpace(outputDir)
-                    ? Path.GetDirectoryName(Path.GetFullPath(input))!
-                    : outputDir;
-                Directory.CreateDirectory(dir);
-                var suffix = opts.Vertical ? ".vertical" : ".horizontal";
-                var outEpub = Path.Combine(dir, Path.GetFileNameWithoutExtension(input) + suffix + ".epub");
-                new ConversionPipeline(_tools).Run(input, outEpub, opts, inner);
-                results.Add(new BatchItemResult(input, true, null, opts.OutputEpub ? outEpub : null));
-                Report("  ✓ 完成");
-            }
-            catch (Exception ex)
-            {
-                results.Add(new BatchItemResult(input, false, ex.Message, null));
-                Report($"  ✗ 失敗：{ex.Message}");
-            }
+            report.Report($"[{i + 1}/{inputs.Count}] {Path.GetFileName(inputs[i])}");
+            results.Add(ConvertOne(inputs[i], opts, outputDir, report));
         }
 
-        var ok = results.Count(r => r.Success);
-        Report($"批次完成：成功 {ok} / {inputs.Count}");
+        var succeeded = results.Count(r => r.Success);
+        report.Report($"批次完成：成功 {succeeded} / {inputs.Count}");
         return results;
+    }
+
+    /// <summary>轉換單一檔案；失敗時回報並回傳失敗結果，不擲例外（批次不因單檔中斷）。</summary>
+    private BatchItemResult ConvertOne(string input, ConversionOptions opts, string? outputDir, IProgress<string> report)
+    {
+        try
+        {
+            var outEpub = PrepareOutputEpubPath(input, opts, outputDir);
+            new ConversionPipeline(_tools).Run(input, outEpub, opts, report);
+            report.Report("  ✓ 完成");
+            return new BatchItemResult(input, true, null, opts.OutputEpub ? outEpub : null);
+        }
+        catch (Exception ex)
+        {
+            report.Report($"  ✗ 失敗：{ex.Message}");
+            return new BatchItemResult(input, false, ex.Message, null);
+        }
+    }
+
+    private static string PrepareOutputEpubPath(string input, ConversionOptions opts, string? outputDir)
+    {
+        var dir = string.IsNullOrWhiteSpace(outputDir)
+            ? Path.GetDirectoryName(Path.GetFullPath(input))!
+            : outputDir;
+        Directory.CreateDirectory(dir);
+        var suffix = opts.Vertical ? ".vertical" : ".horizontal";
+        return Path.Combine(dir, Path.GetFileNameWithoutExtension(input) + suffix + ".epub");
     }
 
     private static StreamWriter CreateLog(string path)

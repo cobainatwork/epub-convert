@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 
 namespace EpubVerticalConverter.Core.Fonts;
@@ -21,27 +20,13 @@ public sealed class FontSubsetter
         {
             File.WriteAllText(textFile, new string(chars.ToArray()), new UTF8Encoding(false));
 
-            var psi = new ProcessStartInfo(_hbSubsetExe)
-            {
-                RedirectStandardError = true,
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            psi.ArgumentList.Add(sourceFontPath);
-            psi.ArgumentList.Add($"--text-file={textFile}");
-            psi.ArgumentList.Add("--layout-features=*");
-            psi.ArgumentList.Add($"--output-file={outFile}");
-
-            using var p = Process.Start(psi)!;
-            // 並行排空兩個輸出串流（即使只用 stderr，未讀的 stdout 緩衝滿也會卡住子行程）
-            var stdoutTask = p.StandardOutput.ReadToEndAsync();
-            var stderrTask = p.StandardError.ReadToEndAsync();
-            p.WaitForExit();
-            _ = stdoutTask.GetAwaiter().GetResult();
-            var stderr = stderrTask.GetAwaiter().GetResult();
-            if (p.ExitCode != 0)
-                throw new InvalidOperationException($"hb-subset 失敗（exit {p.ExitCode}）：{stderr}");
+            var result = ExternalProcess.Run(_hbSubsetExe,
+                sourceFontPath,
+                $"--text-file={textFile}",
+                "--layout-features=*",
+                $"--output-file={outFile}");
+            if (result.ExitCode != 0)
+                throw new InvalidOperationException($"hb-subset 失敗（exit {result.ExitCode}）：{result.StdErr}");
 
             return File.ReadAllBytes(outFile);
         }
