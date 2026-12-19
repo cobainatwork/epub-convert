@@ -21,7 +21,8 @@ public class PunctuationNormalizerTests
     [Fact]
     public void Keeps_apostrophe_between_latin_letters()
     {
-        Assert.Equal("don't", Run("don't", fullWidth: false, tcy: false));
+        // \u2019 是彎引號形式的撇號；直撇號 ' 本來就不在引號對照表內，測不到這條規則
+        Assert.Equal("don\u2019t", Run("don\u2019t", fullWidth: false, tcy: false));
     }
 
     [Fact]
