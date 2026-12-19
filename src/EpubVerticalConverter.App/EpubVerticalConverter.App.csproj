@@ -31,9 +31,11 @@
       <Link>assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <!-- kindlegen.exe → 輸出根目錄（使用者自備；存在才複製，缺少不致建置失敗） -->
+    <!-- kindlegen.exe → 輸出根目錄（使用者自備；存在才複製，缺少不致建置失敗）。
+         只供本機建置與測試：Amazon 專有，本專案不隨附（見 README），所以 dotnet publish 的發佈產物不帶它 -->
     <None Include="..\..\kindlegen.exe" Condition="Exists('..\..\kindlegen.exe')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
     </None>
   </ItemGroup>
 
