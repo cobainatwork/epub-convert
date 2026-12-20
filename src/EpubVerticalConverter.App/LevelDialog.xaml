@@ -1,0 +1,48 @@
+<Window x:Class="EpubVerticalConverter.App.LevelDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="調整層級" Width="420" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FontFamily="Microsoft JhengHei UI" FontSize="14"
+        Foreground="{StaticResource Ink}" Background="{StaticResource Page}">
+  <StackPanel Margin="20,16">
+    <Grid Margin="0,0,0,6">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="120"/>
+        <ColumnDefinition Width="100"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <TextBlock Text="單位" Foreground="{StaticResource InkSoft}"/>
+      <TextBlock Grid.Column="1" Text="數量" Foreground="{StaticResource InkSoft}" HorizontalAlignment="Right"/>
+      <TextBlock Grid.Column="2" Text="層級" Foreground="{StaticResource InkSoft}" Margin="24,0,0,0"/>
+    </Grid>
+    <ItemsControl x:Name="Rows">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Grid Margin="0,3">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="120"/>
+              <ColumnDefinition Width="100"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Unit}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="{Binding Count, StringFormat=N0}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+            <ComboBox Grid.Column="2" Width="72" HorizontalAlignment="Left" Margin="24,0,0,0"
+                      ItemsSource="{Binding Choices}" SelectedItem="{Binding Level, Mode=OneTime}"
+                      AutomationProperties.Name="{Binding Unit, StringFormat={}{0}的層級}" SelectionChanged="OnLevelChanged"/>
+          </Grid>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <!-- 不合法的組合：確定停用並說明原因（§5.3） -->
+    <TextBlock x:Name="Problem" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+    <DockPanel Margin="0,16,0,0">
+      <Button x:Name="RestoreButton" Content="還原為自動判斷" Style="{StaticResource SecondaryButton}" Width="128"
+              Click="OnRestore" Visibility="Collapsed"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button x:Name="OkButton" Content="確定" Style="{StaticResource SecondaryButton}" Width="88" IsDefault="True" Click="OnOk"/>
+        <Button Content="取消" Style="{StaticResource SecondaryButton}" Width="88" Margin="8,0,0,0" IsCancel="True"/>
+      </StackPanel>
+    </DockPanel>
+  </StackPanel>
+</Window>

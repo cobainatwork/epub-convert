@@ -65,6 +65,8 @@ public partial class ChapterPreviewWindow : Window
         Summary.Text = browser.Summary;
         LevelText.Text = browser.LevelText ?? "";
         LevelText.Visibility = browser.LevelText is null ? Visibility.Collapsed : Visibility.Visible;
+        // 全部刪除後、單位變動後都可能改變
+        AdjustButton.Visibility = browser.CanAdjustLevels ? Visibility.Visible : Visibility.Collapsed;
         ShowNotice(notice ?? browser.Notice);
         // 分組可能變少或改為段（全部刪除後），簡介頁可能出現或消失
         if (_group >= browser.Groups.Count || (_group == IntroductionItem && browser.Introduction is null))
@@ -211,6 +213,9 @@ public partial class ChapterPreviewWindow : Window
                 var change = edited.Change.Length > 0 ? $"為「{edited.Change}」" : "";
                 ShowContent(new PreviewContent(edited.Text, $"{edited.LineText}・{edited.ActionText}{change}", []));
                 break;
+            case LevelEditRow level:
+                ShowContent(new PreviewContent(level.Text, $"{level.ActionText}為「{level.Change}」", []));
+                break;
             default:
                 ShowContent(new PreviewContent("", "", []));
                 break;
@@ -265,8 +270,52 @@ public partial class ChapterPreviewWindow : Window
 
     private async void OnRestore(object s, RoutedEventArgs e)
     {
-        if (((FrameworkElement)s).DataContext is EditedRow row)
-            await EditAsync(browser => browser.Restore(row));
+        switch (((FrameworkElement)s).DataContext)
+        {
+            case EditedRow row:
+                await EditAsync(browser => browser.Restore(row));
+                break;
+            case LevelEditRow:
+                await ChangeLevelsAsync(levels: null);
+                break;
+        }
+    }
+
+    private async void OnAdjust(object s, RoutedEventArgs e)
+    {
+        if (!_browser!.CanAdjustLevels) return;
+        var dialog = new LevelDialog(_browser.Units, _browser.HasLevelAdjustment) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        // 在背景寫入前先取出：對話框的選擇只能在 UI 執行緒讀
+        await ChangeLevelsAsync(dialog.Levels);
+    }
+
+    /// <summary>
+    /// §5.3 改用 <paramref name="levels"/>（null 為還原為自動判斷）：有既有編修將對不上時先確認，再寫入並重新計算。
+    /// </summary>
+    private async Task ChangeLevelsAsync(IReadOnlyDictionary<string, int>? levels)
+    {
+        var browser = _browser!;
+        string? confirmation;
+        IsEnabled = false;
+        try
+        {
+            // 試算要重新切分 TXT 兩次，大書不在 UI 執行緒做
+            confirmation = await Task.Run(() => browser.LevelsConfirmation(levels));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            ShowNotice(ex.Message);
+            return;
+        }
+        finally
+        {
+            IsEnabled = true;
+        }
+        if (confirmation is not null
+            && MessageBox.Show(this, confirmation, "調整層級", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+            return;
+        await EditAsync(b => levels is null ? b.RestoreLevels() : b.SetLevels(levels));
     }
 
     private async void OnRestoreAll(object s, RoutedEventArgs e)

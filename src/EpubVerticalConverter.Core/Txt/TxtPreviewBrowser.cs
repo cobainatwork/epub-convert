@@ -39,6 +39,19 @@ public sealed record EditedRow(ChapterEdit Edit, int? Line)
 }
 
 /// <summary>
+/// 「已編修」最上方的層級調整（§4.6）：原標題欄是單位名稱，新標題欄是各單位的新層級。欄位與 <see cref="EditedRow"/> 同名，清單共用欄位繫結。
+/// </summary>
+public sealed record LevelEditRow(IReadOnlyDictionary<string, int> Levels, bool Unmatched)
+{
+    public string ActionText => "層級調整";
+    public string Text => string.Join("、", Levels.Keys);
+    public string Change => string.Join("、", Levels.OrderBy(l => l.Value).Select(l => $"{l.Key} 第 {l.Value} 層"));
+    public string LineText => "";
+    public string Status => Unmatched ? "對不上，已略過" : "";
+    public string RestoreText => Unmatched ? "移除" : "還原";
+}
+
+/// <summary>
 /// 右側清單的內容。<see cref="Items"/> 是 <see cref="TxtPreviewRow"/>，「疑似標題」篩選時是 <see cref="SuspectedHeading"/>；
 /// 篩選或搜尋時跨全書並夾有 <see cref="PreviewGroupHeading"/>。<see cref="Counts"/> 是每組的符合數，
 /// 「全部」且沒有搜尋時是每組有問題的章節數。
@@ -99,8 +112,36 @@ public sealed class TxtPreviewBrowser
     /// <summary>§4.6 還原一筆（對不上 TXT 的則是移除這一筆），順序不限。</summary>
     public (TxtPreviewBrowser Browser, string? Notice) Restore(EditedRow row) => Reloaded(ChapterSettings.Remove(_txtPath, row.Edit));
 
+    /// <summary>§5.3「還原為自動判斷」與 §4.6 還原（或移除）層級調整那一筆；改標題與刪除保留。</summary>
+    public (TxtPreviewBrowser Browser, string? Notice) RestoreLevels() => Reloaded(ChapterSettings.RemoveLevels(_txtPath));
+
     /// <summary>§4.6 全部還原：刪除章節設定檔，回到程式自動切分的結果。</summary>
     public (TxtPreviewBrowser Browser, string? Notice) RestoreAll() => Reloaded(ChapterSettings.RemoveAll(_txtPath));
+
+    /// <summary>§5.3 層級調整：依這組層級重新切分，再套用改標題與刪除。</summary>
+    /// <exception cref="ArgumentException">組合不合法，或單位與偵測到的不同。</exception>
+    public (TxtPreviewBrowser Browser, string? Notice) SetLevels(IReadOnlyDictionary<string, int> levels) =>
+        // 沒有改動時不寫檔，否則「已編修」會多出一筆什麼都沒變的層級調整
+        IsCurrent(levels) ? (this, null) : Reloaded(ChapterSettings.SetLevels(_txtPath, levels));
+
+    private bool IsCurrent(IReadOnlyDictionary<string, int> levels) =>
+        levels.Count == Units.Count && Units.All(u => levels.GetValueOrDefault(u.Unit) == u.Level);
+
+    /// <summary>
+    /// §5.3 確定前的提示：改用 <paramref name="levels"/>（null 為還原為自動判斷）後，有既有編修將對不上時的文字；沒有時為 null。
+    /// 會重新讀取並切分 TXT 兩次，大書不要在 UI 執行緒呼叫。
+    /// </summary>
+    public string? LevelsConfirmation(IReadOnlyDictionary<string, int>? levels) =>
+        ChapterSettings.UnmatchedAfterLevels(_txtPath, levels) is var n and > 0 ? $"調整層級後，有 {n:N0} 筆編修將對不上。" : null;
+
+    /// <summary>§4.2「調整」：單位不到 2 個、沒有章節時不提供。</summary>
+    public bool CanAdjustLevels => _book.CanAdjustLevels;
+
+    /// <summary>§5.3 調整視窗的每一列：單位、數量、目前層級。</summary>
+    public IReadOnlyList<ChapterUnit> Units => _book.Units;
+
+    /// <summary>章節設定檔中有層級調整（含單位已變動而沒有採用的）：調整視窗才提供「還原為自動判斷」。</summary>
+    public bool HasLevelAdjustment => _book.Edits.Levels is not null;
 
     /// <summary>章節設定檔的狀態提示（§6.3）：讀不了而略過、層級調整對不上；沒有時為 null。</summary>
     public string? Notice => _book.Edits.Unreadable ? "章節設定檔無法讀取，已略過"
@@ -155,7 +196,7 @@ public sealed class TxtPreviewBrowser
         PreviewFilter.TooShort => _issues.TooShort.Count,
         PreviewFilter.Duplicate => _issues.Duplicates.Count,
         PreviewFilter.Suspect => _book.Suspects.Count,
-        PreviewFilter.Edited => _book.Edits.AppliedAt.Count + _book.Edits.Unmatched.Count,
+        PreviewFilter.Edited => _book.Edits.AppliedAt.Count + _book.Edits.Unmatched.Count + (LevelEdit is null ? 0 : 1),
         _ => _book.Chapters.Count(c => !c.IsUpper),
     };
 
@@ -204,11 +245,11 @@ public sealed class TxtPreviewBrowser
             PreviewFilter.Suspect => _book.Suspects.Where(s => s.Text.Contains(search, StringComparison.OrdinalIgnoreCase))
                 .Select(s => ((object)s, s.LineNumber)),
             PreviewFilter.Edited => _book.Edits.AppliedAt.OrderBy(e => e.Key).Select(e => new EditedRow(e.Value, e.Key))
-                .Where(e => Matches(e, search)).Select(e => ((object)e, e.Line!.Value)),
+                .Where(e => Matches(e.Text, e.Change, search)).Select(e => ((object)e, e.Line!.Value)),
             _ => _rows.Where(r => Passes(r, filter) && Matches(r, search)).Select(r => ((object)r, r.LineNumber!.Value)),
         };
         var counts = new int[Groups.Count];
-        var items = filter == PreviewFilter.Edited ? UnmatchedEdits(search) : [];
+        var items = filter == PreviewFilter.Edited ? TopEdits(search) : [];
         var starts = new Dictionary<int, int>();
         foreach (var (item, line) in matches)
         {
@@ -221,12 +262,19 @@ public sealed class TxtPreviewBrowser
         return new PreviewListing(items, counts) { Starts = starts };
     }
 
-    /// <summary>§4.6：對不上 TXT 的編修不屬於任何分組，夾在自己的組名列下，列在最上方。</summary>
-    private List<object> UnmatchedEdits(string search)
+    /// <summary>
+    /// §4.6：不屬於任何分組、列在最上方的編修：先是層級調整，再是對不上 TXT 的編修（夾在自己的組名列下）。
+    /// </summary>
+    private List<object> TopEdits(string search)
     {
-        var unmatched = _book.Edits.Unmatched.Select(e => new EditedRow(e, Line: null)).Where(e => Matches(e, search)).ToList();
-        return unmatched.Count == 0 ? [] : [new PreviewGroupHeading("對不上 TXT，已略過", UnmatchedGroup), .. unmatched];
+        var unmatched = _book.Edits.Unmatched.Select(e => new EditedRow(e, Line: null)).Where(e => Matches(e.Text, e.Change, search)).ToList();
+        List<object> items = LevelEdit is { } level && Matches(level.Text, level.Change, search) ? [level] : [];
+        if (unmatched.Count > 0) items.AddRange([new PreviewGroupHeading("對不上 TXT，已略過", UnmatchedGroup), .. unmatched]);
+        return items;
     }
+
+    /// <summary>章節設定檔中的層級調整；單位組合已變動而沒有採用的也列出，才能移除。</summary>
+    private LevelEditRow? LevelEdit => _book.Edits.Levels is { } levels ? new LevelEditRow(levels, _book.Edits.LevelsUnmatched) : null;
 
     /// <summary>多層的書中，組的第 1 層章節列本身就是組名，不再重複加組名列。</summary>
     private bool IsGroupChapter(object item, int group) =>
@@ -239,8 +287,9 @@ public sealed class TxtPreviewBrowser
         _ => true,
     };
 
-    private static bool Matches(EditedRow row, string search) =>
-        row.Text.Contains(search, StringComparison.OrdinalIgnoreCase) || row.Change.Contains(search, StringComparison.OrdinalIgnoreCase);
+    /// <summary>已編修的一筆：原標題（單位名稱）或新標題（新層級）含搜尋文字。</summary>
+    private static bool Matches(string text, string change, string search) =>
+        text.Contains(search, StringComparison.OrdinalIgnoreCase) || change.Contains(search, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>§4.4：標題含搜尋文字；輸入數字時另外比對標題中的編號（各種單位與 Chapter N）。</summary>
     private bool Matches(TxtPreviewRow row, string search) =>

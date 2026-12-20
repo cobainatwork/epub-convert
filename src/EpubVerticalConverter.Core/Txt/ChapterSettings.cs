@@ -26,6 +26,9 @@ public sealed record ChapterEditOutcome(
 
     /// <summary>套用得上的改標題與刪除，以標題在目前 TXT 中的行號為鍵（記錄裡的行號可能已過時）。</summary>
     public IReadOnlyDictionary<int, ChapterEdit> AppliedAt { get; init; } = new Dictionary<int, ChapterEdit>();
+
+    /// <summary>章節設定檔記錄的層級調整（不論是否套用）；沒有時為 null。對不上時，目前的單位列表看不到它記了什麼。</summary>
+    public IReadOnlyDictionary<string, int>? Levels { get; init; }
 }
 
 /// <summary>

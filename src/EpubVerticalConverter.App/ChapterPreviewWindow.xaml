@@ -131,7 +131,10 @@
 
     <DockPanel>
       <StackPanel x:Name="Threshold" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
-        <TextBlock x:Name="LevelText" VerticalAlignment="Center" Margin="0,0,24,0"/>
+        <TextBlock x:Name="LevelText" VerticalAlignment="Center"/>
+        <!-- 層級調整（§4.2、§5.3）：單位不到 2 個或沒有章節時不出現 -->
+        <Button x:Name="AdjustButton" Content="調整" Style="{StaticResource SecondaryButton}" Height="28" Width="56" Margin="8,0,0,0" Click="OnAdjust"/>
+        <Border Width="24"/>
         <TextBlock Text="過短：少於" VerticalAlignment="Center"/>
         <!-- 框線畫在外層：TextBox 內建樣式在取得焦點時會蓋掉自己的框線色，輸入中就看不到紅框 -->
         <Border x:Name="ThresholdFrame" Margin="6,0" BorderThickness="1" BorderBrush="{StaticResource BoxBorder}">

@@ -89,6 +89,7 @@ internal static class ChapterSplitter
             LevelsApplied: levelsMatch, LevelsUnmatched: levels is not null && !levelsMatch)
         {
             AppliedAt = editOf.ToDictionary(e => e.Key + 1, e => e.Value),
+            Levels = levels,
         };
         var units = UnitsOf(levelOf, candidates, headings);
         if (headings.Count == 0)
