@@ -15,6 +15,8 @@ public sealed record ConversionOptions
     public bool FullWidthPunctuation { get; init; } = true;
     public bool TcyDigits { get; init; } = true;
     public bool NormalizeQuotes { get; init; } = true;
+    /// <summary>TXT 過短章節的門檻（字），只影響記錄區的問題數；由 App 從設定檔讀入。</summary>
+    public int ShortChapterThreshold { get; init; } = Txt.ChapterIssues.DefaultShortThreshold;
 
     // 以下是選項之間的規則，集中在這裡而不由呼叫端各自再寫一次：
     // 轉換流程用 HasOutput 與 AppliesTcyDigits；畫面用 HasOutput 與兩個 …Available 決定控制項能不能用。

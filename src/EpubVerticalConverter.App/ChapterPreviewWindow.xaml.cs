@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using EpubVerticalConverter.Core.Pipeline;
 using EpubVerticalConverter.Core.Txt;
 
 namespace EpubVerticalConverter.App;
@@ -20,7 +21,7 @@ public partial class ChapterPreviewWindow : Window
     {
         try
         {
-            var preview = await Task.Run(() => TxtPreview.Load(_txtPath));
+            var preview = await Task.Run(() => TxtPreview.Load(_txtPath, AppSettings.Load(AppSettings.DefaultPath).ShortChapterThreshold));
             Summary.Text = preview.Summary;
             ChapterList.ItemsSource = preview.Rows;
             SuspectList.ItemsSource = preview.Suspects;

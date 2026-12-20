@@ -184,6 +184,7 @@ public partial class MainWindow : Window
         FullWidthPunctuation = ChkFullWidth.IsChecked == true,
         TcyDigits = ChkTcy.IsChecked == true,
         NormalizeQuotes = ChkQuotes.IsChecked == true,
+        ShortChapterThreshold = AppSettings.Load(AppSettings.DefaultPath).ShortChapterThreshold,
     };
 
     private void OnOpenFolder(object s, RoutedEventArgs e)

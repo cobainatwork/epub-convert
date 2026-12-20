@@ -56,14 +56,14 @@ internal static class ChapterSplitter
         var levelOf = LevelsByContainment(candidates.Where(c => c.Unit is not null && !rejected.ContainsKey(c.Index)).ToList());
         var numbered = candidates.Where(c => c.Unit is not null && levelOf.ContainsKey(c.Unit)).ToList();
         RejectByStyle(numbered.GroupBy(c => levelOf[c.Unit!]), rejected);
-        AcceptNumberingTopDown(numbered, levelOf, rejected);
+        var sequenceOf = AcceptNumberingTopDown(numbered, levelOf, rejected);
         var headings = candidates.Where(c => !rejected.ContainsKey(c.Index)).ToList();
 
         var suspects = candidates.Where(c => rejected.ContainsKey(c.Index))
             .Select(c => new SuspectedHeading(c.Index + 1, c.Text, rejected[c.Index])).ToList();
         return headings.Count == 0
             ? new ChapterSplit([], SplitByLength(lines), suspects, SplitByLength: true)
-            : SplitAtHeadings(lines, headings, WithoutEmptyLevels(levelOf, headings), suspects);
+            : SplitAtHeadings(lines, headings, WithoutEmptyLevels(levelOf, headings), sequenceOf, suspects);
     }
 
     /// <summary>
@@ -99,15 +99,21 @@ internal static class ChapterSplitter
         return followed * 5 >= outer.Count * 4 && before * 5 <= inner.Count;
     }
 
-    /// <summary>§3.2：依層級由上而下判斷編號，只有已採用的上層標題能讓下層編號重編。</summary>
-    private static void AcceptNumberingTopDown(List<Candidate> numbered, Dictionary<string, int> levelOf, Dictionary<int, string> rejected)
+    /// <summary>
+    /// §3.2：依層級由上而下判斷編號，只有已採用的上層標題能讓下層編號重編。
+    /// 回傳每個候選行所屬編號序列一段的代號（§5.2 編號重複的範圍）。
+    /// </summary>
+    private static Dictionary<int, int> AcceptNumberingTopDown(
+        List<Candidate> numbered, Dictionary<string, int> levelOf, Dictionary<int, string> rejected)
     {
         var upper = new List<int>();
+        var sequenceOf = new Dictionary<int, int>();
         foreach (var level in levelOf.Values.Distinct().Order())
         {
             var eligible = numbered.Where(c => levelOf[c.Unit!] == level && c.Number is not null && !rejected.ContainsKey(c.Index)).ToList();
-            upper = [.. upper.Concat(AcceptNumbering(eligible, upper, rejected)).Order()];
+            upper = [.. upper.Concat(AcceptNumbering(eligible, upper, rejected, sequenceOf)).Order()];
         }
+        return sequenceOf;
     }
 
     /// <summary>§3.1 移除空層：沒有任何標題被採用的單位移除，其餘層級依原順序重新編為 1、2、3…</summary>
@@ -216,13 +222,16 @@ internal static class ChapterSplitter
         }
     }
 
-    private enum Link { Continues, StartsRun, Breaks }
+    /// <summary><see cref="Restarts"/> 是在已採用的上層標題後從 1 重編，開始編號序列新的一段；其餘的 <see cref="StartsRun"/> 仍在同一段。</summary>
+    private enum Link { Continues, StartsRun, Restarts, Breaks }
 
     /// <summary>
     /// §4.3 第 4 點：同一層（所有單位共用一個序列）的編號要接得上，接不上的不採用。最後剔除全書第一段不足 3 個、且不從 1 開始的序列。
     /// <paramref name="restartsAfter"/> 是已採用的上層標題的行索引（遞增），編號可在其後從 1 重新開始。回傳採用者的行索引。
+    /// <paramref name="sequenceOf"/> 記下每個候選行所屬序列一段的代號：該段第一個標題的行號。
     /// </summary>
-    private static List<int> AcceptNumbering(List<Candidate> eligible, List<int> restartsAfter, Dictionary<int, string> rejected)
+    private static List<int> AcceptNumbering(
+        List<Candidate> eligible, List<int> restartsAfter, Dictionary<int, string> rejected, Dictionary<int, int> sequenceOf)
     {
         var firstRun = new List<Candidate>();
         var accepted = new List<int>();
@@ -231,6 +240,7 @@ internal static class ChapterSplitter
         var nextRestart = 0;
         // 上層標題之後先出現接不上的雜號時，重編的機會留給之後的標題
         var restartAllowed = false;
+        var sequence = 0;
         for (var i = 0; i < eligible.Count; i++)
         {
             for (; nextRestart < restartsAfter.Count && restartsAfter[nextRestart] < eligible[i].Index; nextRestart++)
@@ -242,7 +252,9 @@ internal static class ChapterSplitter
                 rejected[eligible[i].Index] = $"與上一{DisplayName(eligible[i].Unit!)}編號接不上";
                 continue;
             }
-            if (link == Link.StartsRun) runCount++;
+            if (link is Link.StartsRun or Link.Restarts) runCount++;
+            if (last is null || link == Link.Restarts) sequence = eligible[i].Index + 1;
+            sequenceOf[eligible[i].Index] = sequence;
             if (runCount == 1) firstRun.Add(eligible[i]);
             accepted.Add(eligible[i].Index);
             last = eligible[i].Number;
@@ -259,20 +271,22 @@ internal static class ChapterSplitter
 
     /// <summary>
     /// 加 1 或同號上下章接續上一個；全書第一個、已採用的上層標題之後的 1、
-    /// 或與其後兩個同層候選構成連續 3 個遞增編號（原書漏章或重複章號）時，從這裡開始新的一段。
+    /// 或與其後兩個同層候選構成連續 3 個遞增編號（原書漏章或重複章號）時，從這裡開始新的一串。
+    /// 其中只有上層標題之後的 1 是重編（<see cref="Link.Restarts"/>），開始編號序列新的一段；重新接上仍在同一段，所以重複章號比得到。
     /// </summary>
     private static Link LinkOf(List<Candidate> eligible, int i, int? last, bool restartAllowed)
     {
         var n = eligible[i].Number!.Value;
         if (last is null) return Link.StartsRun;
-        if (n == last + 1 || (n == last && IsPartOfSameChapter(eligible[i].Text))) return Link.Continues;
-        if (restartAllowed && n == 1) return Link.StartsRun;
+        if (n == last + 1 || (n == last && PartOf(eligible[i].Text) is not null)) return Link.Continues;
+        if (restartAllowed && n == 1) return Link.Restarts;
         var rejoins = i + 2 < eligible.Count && eligible[i + 1].Number == n + 1 && eligible[i + 2].Number == n + 2;
         return rejoins ? Link.StartsRun : Link.Breaks;
     }
 
-    private static bool IsPartOfSameChapter(string title) =>
-        new[] { "上", "中", "下", "續" }.Any(part => title.Contains($"（{part}）") || title.Contains($"({part})"));
+    /// <summary>同號上下章的「上」「中」「下」「續」（全形或半形括號）；不是時為 null。</summary>
+    private static string? PartOf(string title) =>
+        new[] { "上", "中", "下", "續" }.FirstOrDefault(part => title.Contains($"（{part}）") || title.Contains($"({part})"));
 
     private static void Reject(IEnumerable<Candidate> candidates, string reason, Dictionary<int, string> rejected)
     {
@@ -285,7 +299,8 @@ internal static class ChapterSplitter
     /// 具名式標題在最下層（章節編修規格 §1.5）；只有具名式標題的書只有一層。
     /// </summary>
     private static ChapterSplit SplitAtHeadings(
-        IReadOnlyList<string> lines, List<Candidate> headings, Dictionary<string, int> levelOf, List<SuspectedHeading> suspects)
+        IReadOnlyList<string> lines, List<Candidate> headings, Dictionary<string, int> levelOf, Dictionary<int, int> sequenceOf,
+        List<SuspectedHeading> suspects)
     {
         var bottom = levelOf.Values.DefaultIfEmpty(1).Max();
         var byIndex = headings.ToDictionary(h => h.Index);
@@ -298,7 +313,9 @@ internal static class ChapterSplitter
             {
                 current = [];
                 var level = heading.Unit is null ? bottom : levelOf[heading.Unit];
-                chapters.Add(new TxtChapter(heading.Text, current, i + 1, level, IsUpper: level < bottom, heading.Unit));
+                var number = heading.Number is { } n && sequenceOf.TryGetValue(i, out var sequence)
+                    ? new ChapterNumber(sequence, n, PartOf(heading.Text)) : null;
+                chapters.Add(new TxtChapter(heading.Text, current, i + 1, level, IsUpper: level < bottom, heading.Unit, number));
             }
             else if (lines[i].Trim() is { Length: > 0 } paragraph)
             {

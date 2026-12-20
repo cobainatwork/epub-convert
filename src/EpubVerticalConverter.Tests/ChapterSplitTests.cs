@@ -325,7 +325,7 @@ public class ChapterSplitTests : IDisposable
         Assert.Equal([1, 4, 7], book.Chapters.Select(c => c.LineNumber));
         Assert.All(book.Chapters, c => Assert.Equal((1, false, null), (c.Level, c.IsUpper, c.Unit)));
         Assert.Empty(book.Introduction);
-        Assert.Equal("沒有找到章節標題，改為每 10,000 字分一段", book.SplitSummary());
+        Assert.Equal("沒有找到章節標題，改為每 10,000 字分一段", book.SplitSummary(0));
     }
 
     [Fact]
@@ -343,7 +343,7 @@ public class ChapterSplitTests : IDisposable
     {
         var book = Load(Book("第一卷 起", "第一章 a", "第二章 b", "第二卷 承", "第三章 c", "第九章 x", "第四章 d"));
 
-        Assert.Equal("偵測到 2 卷、4 章（疑似標題 1 行未採用，可用『預覽章節』查看）", book.SplitSummary());
-        Assert.Equal("偵測到 1 章", Load(Book("第一章 起")).SplitSummary());
+        Assert.Equal("偵測到 2 卷、4 章（疑似標題 1 行，可用『預覽章節』查看）", book.SplitSummary(0));
+        Assert.Equal("偵測到 1 章", Load(Book("第一章 起")).SplitSummary(0));
     }
 }

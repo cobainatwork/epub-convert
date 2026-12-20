@@ -98,7 +98,8 @@ public class TxtPipelineTests : IDisposable
         Assert.Equal(ncxPoints, navPoints);
         Assert.All(ncxPoints, p => Assert.NotNull(zip.GetEntry($"{opfDir}/{p.Item2}")));
 
-        Assert.Contains("偵測到 2 章", log);
+        // 預設門檻 500：兩章都過短
+        Assert.Contains("偵測到 2 章（過短 2 章，可用『預覽章節』查看）", log);
     }
 
     [Fact]
@@ -214,7 +215,7 @@ public class TxtPipelineTests : IDisposable
                 .Concat(NcxTree(p).Select(s => "  " + s)));
         Assert.Equal(NcxTree(ncx.Descendants(Ncx + "navMap").Single()), NavTree(navList));
 
-        Assert.Contains("偵測到 2 卷、4 章", log);
+        Assert.Contains(log, line => line.StartsWith("偵測到 2 卷、4 章"));
     }
 
     [Fact]
@@ -260,7 +261,7 @@ public class TxtPipelineTests : IDisposable
         Assert.Equal(NcxTree(ncx.Descendants(Ncx + "navMap").Single()),
             NavTree(Xml(zip, $"{opfDir}/{navHref}").Descendants(Xhtml + "nav").Single().Element(Xhtml + "ol")!));
 
-        Assert.Contains("偵測到 2 部、5 卷、7 章", log);
+        Assert.Contains(log, line => line.StartsWith("偵測到 2 部、5 卷、7 章"));
         var css = new StreamReader(zip.Entries.Single(e => e.FullName.EndsWith("base.css")).Open()).ReadToEnd();
         Assert.Contains("h1, h2, h3, h4, h5, h6", css);
     }
@@ -287,7 +288,7 @@ public class TxtPipelineTests : IDisposable
     {
         const string text = "這本書的開頭。\n\n第一卷 起源\n\n第一章 开始\n內文\n\n第二捲書記載了遠古的歷史\n\n第二章 承接\n內文\n\n第二卷 發展\n\n第三章 繼續\n內文\n\n第四章 終\n內文\n";
         var dir = _temp.New();
-        var preview = TxtPreview.Load(WriteTxt(dir, text, "書.txt"));
+        var preview = TxtPreview.Load(WriteTxt(dir, text, "書.txt"), 0);
         // 不轉換字形、不改標點，目錄標籤才會與 TXT 原文相同
         var (zip, _) = Convert(new ConversionOptions
             { OutputEpub = true, OutputMobi = false, OpenCcConfig = null, FullWidthPunctuation = false, NormalizeQuotes = false }, text, "書.txt");
