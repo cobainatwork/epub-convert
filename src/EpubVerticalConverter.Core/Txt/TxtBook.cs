@@ -61,7 +61,7 @@ public sealed record TxtBook(string Title, IReadOnlyList<string> Preface, IReadO
 
     /// <summary>
     /// 刪掉 XML 1.0 不允許的字元（控制字元、U+FFFE／U+FFFF）：網路 TXT 常夾帶，留著會讓書不是合法 XML。
-    /// 落單的代理字元在解碼時已被換成 U+FFFD，不會走到這裡。
+    /// 落單的代理字元在解碼時已被丟掉（<see cref="TxtEncoding"/>），不會走到這裡。
     /// </summary>
     private static string WithoutXmlDisallowedChars(string line)
     {
@@ -76,22 +76,14 @@ public sealed record TxtBook(string Title, IReadOnlyList<string> Preface, IReadO
         return kept.ToString();
     }
 
-    /// <summary>依 BOM 讀 UTF-8 或 UTF-16，沒有 BOM 時當成 UTF-8。CRLF、CR、LF 都算換行。</summary>
-    /// <exception cref="InvalidDataException">不是這幾種編碼：寧可失敗，也不產出亂碼書。</exception>
+    /// <summary>自動判斷編碼後逐行讀出。CRLF、CR、LF 都算換行。</summary>
+    /// <exception cref="InvalidDataException">無法判斷文字編碼：寧可失敗，也不產出亂碼書。</exception>
     private static List<string> ReadLines(string txtPath)
     {
-        // shortcut: 只認 UTF-8 與帶 BOM 的 UTF-16，GB18030、Big5、無 BOM 的 UTF-16 留待編碼自動判斷（#6）
-        using var reader = new StreamReader(txtPath, new UTF8Encoding(false, throwOnInvalidBytes: true), detectEncodingFromByteOrderMarks: true);
+        using var reader = new StringReader(TxtEncoding.Decode(File.ReadAllBytes(txtPath)));
         var lines = new List<string>();
-        try
-        {
-            while (reader.ReadLine() is { } line)
-                lines.Add(line);
-        }
-        catch (DecoderFallbackException)
-        {
-            throw new InvalidDataException("無法判斷文字編碼：目前只支援 UTF-8，以及帶 BOM 的 UTF-16。");
-        }
+        while (reader.ReadLine() is { } line)
+            lines.Add(line);
         return lines;
     }
 }

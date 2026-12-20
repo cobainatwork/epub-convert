@@ -56,9 +56,7 @@ public class TxtBookTests
         // FF FE 是 UTF-16 LE 的 BOM；00 D8 是沒有下半部的高位代理
         var book = TxtBook.Load(WriteTxt([0xFF, 0xFE, 0x2C, 0x7B, 0x00, 0x4E, 0xE0, 0x7A, 0x0A, 0x00, 0x87, 0x65, 0x00, 0xD8, 0x57, 0x5B]));
 
-        var paragraph = Assert.Single(book.Chapters[0].Paragraphs);
-        Assert.DoesNotContain(paragraph, char.IsSurrogate);
-        Assert.StartsWith("文", paragraph);
+        Assert.Equal("文字", Assert.Single(book.Chapters[0].Paragraphs));
     }
 
     [Fact]
@@ -98,11 +96,9 @@ public class TxtBookTests
     }
 
     [Fact]
-    public void Text_that_is_not_utf8_fails_with_an_explanation_instead_of_garbled_text()
+    public void A_file_whose_encoding_cannot_be_decided_fails_with_an_explanation_instead_of_garbled_text()
     {
-        var gb18030 = new byte[] { 0xB5, 0xDA, 0xD2, 0xBB, 0xD5, 0xC2 };   // 「第一章」的 GB18030 位元組
-
-        var error = Assert.Throws<InvalidDataException>(() => TxtBook.Load(WriteTxt(gb18030)));
+        var error = Assert.Throws<InvalidDataException>(() => TxtBook.Load(WriteTxt([0x00, 0x01, 0x02, 0x03, 0xFF, 0xFE, 0x00])));
         Assert.Contains("無法判斷文字編碼", error.Message);
     }
 }

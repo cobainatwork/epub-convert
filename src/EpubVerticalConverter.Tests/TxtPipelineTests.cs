@@ -104,7 +104,7 @@ public class TxtPipelineTests
         var txt = WriteTxt(dir);
         var epub = MinimalEpub.Create(dir);
         var broken = Path.Combine(dir, "壞檔.txt");
-        File.WriteAllBytes(broken, [0xB5, 0xDA, 0xD2, 0xBB, 0xD5, 0xC2]);   // GB18030，這張票還不支援
+        File.WriteAllBytes(broken, [0x00, 0x01, 0x02, 0x03, 0xFF, 0xFE, 0x00]);   // 二進位資料，判斷不出編碼
         var log = Path.Combine(dir, "batch.log");
 
         var results = new BatchConverter(TestEnv.Tools()).Run(
