@@ -148,6 +148,27 @@ public class ChapterLevelTests : IDisposable
         Assert.Equal("全書只有這一個卷標題，且編號後直接接文字", Assert.Single(book.Suspects).Reason);
     }
 
+    /// <summary>
+    /// 孤立標題保護以單位統計時只算通過版面規律的候選（§3.1）：「回」另有一行前面不是空行、被版面規律剔除，
+    /// 剩下的那一行仍是全書唯一的回，編號後直接接文字就不採用，即使全書都是這種寫法。
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_lone_unit_is_judged_only_by_headings_that_pass_the_layout_rules(bool volumes)
+    {
+        var headings = volumes
+            ? new[] { "第一卷起", "第一章a", "第二章b", "第二卷承", "第一章c", "第二章d", "第三回江湖夜雨", "第三章e" }
+            : ["第一章a", "第二章b", "第三回江湖夜雨", "第四章c", "第五章d", "第六章e"];
+        // Book 的每段以內文結尾，所以這一行緊接內文、前面沒有空行
+        var book = Load(Book(headings) + $"第九回風起\n{Body}\n");
+
+        Assert.DoesNotContain(book.Chapters, c => c.Title == "第三回江湖夜雨");
+        var lone = Assert.Single(book.Suspects, s => s.Text == "第三回江湖夜雨");
+        Assert.Equal("全書只有這一個回標題，且編號後直接接文字", lone.Reason);
+        Assert.Equal("前一行不是空行", Assert.Single(book.Suspects, s => s.Text == "第九回風起").Reason);
+    }
+
     [Fact]
     public void A_unit_whose_headings_are_all_rejected_leaves_no_empty_level()
     {

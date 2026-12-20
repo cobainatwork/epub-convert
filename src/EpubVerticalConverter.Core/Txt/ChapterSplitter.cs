@@ -269,12 +269,14 @@ internal static class ChapterSplitter
 
     /// <summary>
     /// §4.3 第 3 點（孤立標題保護），判斷層級前以單位統計：某個單位全書只有一個候選時必須是分隔型。
-    /// 判斷層級後以層統計的那一次不必另做：某一層只有一個候選時，其單位也只有這一個，已在這裡檢查過。
+    /// 只算通過版面規律的候選（章節編修規格 §3.1），已被版面規律剔除的行不算數。
+    /// 判斷層級後以層統計的那一次不必另做，前提是兩次統計同一組候選（通過版面規律、未被這裡剔除）：
+    /// 層級只給這組候選的單位，所以某一層只有一個候選時，其單位也只有這一個，已在這裡檢查過。
     /// </summary>
     private static void RejectLoneAttached(List<Candidate> candidates, Dictionary<int, string> rejected)
     {
         // 要比寫法的只有中文編號式，一定有單位
-        foreach (var unit in candidates.Where(c => c.Style != Style.Unchecked).GroupBy(c => c.Unit!))
+        foreach (var unit in candidates.Where(c => c.Style != Style.Unchecked && !rejected.ContainsKey(c.Index)).GroupBy(c => c.Unit!))
         {
             if (unit.Count() == 1)
                 Reject(unit.Where(c => !c.IsSeparated), $"全書只有這一個{unit.Key}標題，且編號後直接接文字", rejected);

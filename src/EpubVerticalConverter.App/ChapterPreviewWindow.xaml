@@ -10,6 +10,8 @@
 
   <Window.Resources>
     <app:LevelIndentConverter x:Key="Indent"/>
+    <!-- 只有部分列型別才有的欄位經由它讀取，組名列等缺少該屬性的列才不產生繫結錯誤 -->
+    <app:RowMemberConverter x:Key="Member"/>
 
     <!-- 篩選鈕：同一時間只按下一個 -->
     <Style x:Key="FilterButton" TargetType="RadioButton">
@@ -41,7 +43,7 @@
     <Style x:Key="ListRow" TargetType="ListViewItem">
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Style.Triggers>
-        <DataTrigger Binding="{Binding IsUpper}" Value="True">
+        <DataTrigger Binding="{Binding Converter={StaticResource Member}, ConverterParameter=IsUpper}" Value="True">
           <Setter Property="FontWeight" Value="Bold"/>
         </DataTrigger>
       </Style.Triggers>
@@ -81,9 +83,9 @@
 
     <!-- 「疑似標題」篩選：只能檢視 -->
     <GridView x:Key="SuspectColumns">
-      <GridViewColumn Header="行號" Width="80" DisplayMemberBinding="{Binding LineNumber, StringFormat=N0}"/>
+      <GridViewColumn Header="行號" Width="80" DisplayMemberBinding="{Binding Converter={StaticResource Member}, ConverterParameter=LineNumber, StringFormat=N0}"/>
       <GridViewColumn Header="該行文字" Width="440" DisplayMemberBinding="{Binding Text}"/>
-      <GridViewColumn Header="未採用原因" Width="300" DisplayMemberBinding="{Binding Reason}"/>
+      <GridViewColumn Header="未採用原因" Width="300" DisplayMemberBinding="{Binding Converter={StaticResource Member}, ConverterParameter=Reason}"/>
     </GridView>
 
     <!-- 「已編修」篩選（§4.6）：組名寫在原標題欄；每筆一個「還原」（對不上的為「移除」） -->
@@ -92,13 +94,13 @@
       <GridViewColumn Header="" Width="72">
         <GridViewColumn.CellTemplate>
           <DataTemplate>
-            <Button Content="{Binding RestoreText}" Height="26" Width="56"
-                    Click="OnRestore" AutomationProperties.Name="{Binding RestoreText}">
+            <Button Content="{Binding Converter={StaticResource Member}, ConverterParameter=RestoreText}" Height="26" Width="56"
+                    Click="OnRestore" AutomationProperties.Name="{Binding Converter={StaticResource Member}, ConverterParameter=RestoreText}">
               <Button.Style>
                 <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
                   <Style.Triggers>
                     <!-- 組名列沒有按鈕 -->
-                    <DataTrigger Binding="{Binding RestoreText, FallbackValue=''}" Value="">
+                    <DataTrigger Binding="{Binding Converter={StaticResource Member}, ConverterParameter=RestoreText}" Value="">
                       <Setter Property="Visibility" Value="Collapsed"/>
                     </DataTrigger>
                   </Style.Triggers>
@@ -108,14 +110,14 @@
           </DataTemplate>
         </GridViewColumn.CellTemplate>
       </GridViewColumn>
-      <GridViewColumn Header="動作" Width="64" DisplayMemberBinding="{Binding ActionText}"/>
+      <GridViewColumn Header="動作" Width="64" DisplayMemberBinding="{Binding Converter={StaticResource Member}, ConverterParameter=ActionText}"/>
       <GridViewColumn Header="原標題" Width="230" DisplayMemberBinding="{Binding Text}"/>
-      <GridViewColumn Header="新標題" Width="200" DisplayMemberBinding="{Binding Change}"/>
-      <GridViewColumn Header="行號" Width="90" DisplayMemberBinding="{Binding LineText}"/>
+      <GridViewColumn Header="新標題" Width="200" DisplayMemberBinding="{Binding Converter={StaticResource Member}, ConverterParameter=Change}"/>
+      <GridViewColumn Header="行號" Width="90" DisplayMemberBinding="{Binding Converter={StaticResource Member}, ConverterParameter=LineText}"/>
       <GridViewColumn Header="狀態" Width="130">
         <GridViewColumn.CellTemplate>
           <DataTemplate>
-            <TextBlock Text="{Binding Status}" Foreground="{StaticResource Accent}"/>
+            <TextBlock Text="{Binding Converter={StaticResource Member}, ConverterParameter=Status}" Foreground="{StaticResource Accent}"/>
           </DataTemplate>
         </GridViewColumn.CellTemplate>
       </GridViewColumn>

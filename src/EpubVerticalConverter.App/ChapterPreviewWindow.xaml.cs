@@ -376,3 +376,16 @@ public sealed class LevelIndentConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }
+
+/// <summary>
+/// 讀取列上名為 parameter 的屬性，沒有這個屬性的列型別（例如組名列）給空字串。
+/// 同一份清單混有不同型別的列，直接以路徑繫結時，缺少屬性的列會產生繫結錯誤（Error 40）。
+/// </summary>
+public sealed class RowMemberConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value?.GetType().GetProperty((string)parameter)?.GetValue(value) ?? "";
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
