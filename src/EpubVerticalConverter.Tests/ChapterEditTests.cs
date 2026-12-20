@@ -389,7 +389,9 @@ public class ChapterEditTests : IDisposable
         var path = ChapterSettings.PathOf(txt);
         var before = File.ReadAllText(path);
 
-        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        // 別的程式開著正式檔（可讀寫、不可刪除或取代）：直接覆寫正式檔會成功而改掉內容，
+        // 先寫暫存檔再取代則在取代時失敗、正式檔不變
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
         {
             var error = Assert.Throws<IOException>(() => ChapterSettings.Delete(txt, [Line(1)]));
             Assert.StartsWith("無法儲存章節設定檔：", error.Message);
