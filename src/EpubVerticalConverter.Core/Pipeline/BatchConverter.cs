@@ -5,7 +5,7 @@ namespace EpubVerticalConverter.Core.Pipeline;
 /// <summary>單一檔案的批次轉換結果。Outputs 是這本書實際留下的檔案；失敗時通常為空，但 EPUB 已寫出而 MOBI 沒做成時仍會列出 EPUB。</summary>
 public sealed record BatchItemResult(string Input, bool Success, string? Error, IReadOnlyList<string> Outputs);
 
-/// <summary>批次轉換多個 EPUB：逐檔執行，單檔失敗不中斷其餘，並可同步寫入日誌檔。要 MOBI 卻沒有 kindlegen.exe 時，開跑前提示一次並改為輸出 EPUB。</summary>
+/// <summary>批次轉換多個 EPUB：逐檔執行，單檔失敗不中斷其餘，並可同步寫入日誌檔。要 MOBI 卻沒有可用的 kindlegen.exe（缺檔或不是認得的版本）時，開跑前提示一次並改為輸出 EPUB。</summary>
 public sealed class BatchConverter
 {
     private readonly Toolset _tools;
@@ -28,10 +28,13 @@ public sealed class BatchConverter
             log?.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {message}");
         });
 
-        // 要 MOBI 卻沒有 kindlegen.exe：開跑前提示一次，整批改為輸出 EPUB，不讓每本書轉完才失敗
-        var mobiSkipped = opts.OutputMobi && !new MobiExporter(_tools.KindleGenExePath).IsAvailable;
+        // 要 MOBI 卻沒有可用的 kindlegen.exe：開跑前提示一次，整批改為輸出 EPUB，不讓每本書轉完才失敗
+        var mobiUnavailableReason = opts.OutputMobi
+            ? new MobiExporter(_tools.KindleGenExePath, _tools.KindleGenSha256).UnavailableReason()
+            : null;
+        var mobiSkipped = mobiUnavailableReason is not null;
         if (mobiSkipped)
-            report.Report($"提示：找不到 kindlegen.exe（{_tools.KindleGenExePath}），這次不產生 MOBI，改為輸出 EPUB。");
+            report.Report($"提示：{mobiUnavailableReason}。這次不產生 MOBI，改為輸出 EPUB。");
         var effectiveOpts = mobiSkipped ? opts with { OutputEpub = true, OutputMobi = false } : opts;
 
         var results = new List<BatchItemResult>(inputs.Count);
@@ -42,7 +45,7 @@ public sealed class BatchConverter
         }
 
         var succeeded = results.Count(r => r.Success);
-        report.Report($"批次完成：成功 {succeeded} / {inputs.Count}" + (mobiSkipped ? "（找不到 kindlegen.exe，未產生 MOBI）" : ""));
+        report.Report($"批次完成：成功 {succeeded} / {inputs.Count}" + (mobiSkipped ? "（未產生 MOBI，原因見開頭的提示）" : ""));
         return results;
     }
 

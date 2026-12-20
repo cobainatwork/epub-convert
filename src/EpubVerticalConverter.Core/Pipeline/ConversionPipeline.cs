@@ -80,7 +80,7 @@ public sealed class ConversionPipeline
     {
         try
         {
-            return new MobiExporter(_tools.KindleGenExePath).Convert(epub);
+            return new MobiExporter(_tools.KindleGenExePath, _tools.KindleGenSha256).Convert(epub);
         }
         finally
         {

@@ -1,3 +1,4 @@
+using EpubVerticalConverter.Core.Mobi;
 using EpubVerticalConverter.Core.Pipeline;
 using EpubVerticalConverter.Tests.TestData;
 using Xunit;
@@ -25,10 +26,7 @@ public class BatchConverterTests
     [Fact]
     public void Keeps_and_reports_the_epub_when_only_the_mobi_step_fails()
     {
-        // 拿一支收到這些參數會立刻報錯結束的系統程式頂替 kindlegen：有執行、沒產出
-        var brokenKindlegen = TestEnv.Tools() with { KindleGenExePath = Path.Combine(Environment.SystemDirectory, "hostname.exe") };
-
-        var result = Assert.Single(new BatchConverter(brokenKindlegen).Run(
+        var result = Assert.Single(new BatchConverter(TestEnv.ToolsWithKindlegenThatProducesNothing()).Run(
             [NewBook()], new ConversionOptions { OutputEpub = true, OutputMobi = true }, NoProgress));
 
         Assert.False(result.Success);
@@ -58,12 +56,38 @@ public class BatchConverterTests
             Assert.True(File.Exists(epub));
         });
 
-        // 提示在開跑前講一次、結尾彙總再講一次，不逐本重複
-        var logLines = File.ReadAllLines(log);
-        var mentions = logLines.Select((line, index) => (line, index)).Where(l => l.line.Contains("找不到 kindlegen.exe")).ToList();
-        Assert.Equal(2, mentions.Count);
-        Assert.True(mentions[0].index < Array.FindIndex(logLines, l => l.Contains("[1/2]")));
-        Assert.Contains("批次完成", mentions[1].line);
+        AssertMobiSkipNoticeGivenOnceUpFrontAndOnceInSummary(log, "找不到 kindlegen.exe");
+    }
+
+    [Fact]
+    public void Kindlegen_that_is_not_the_known_version_is_not_run_and_epub_is_produced_instead()
+    {
+        var log = Path.Combine(Directory.CreateTempSubdirectory().FullName, "batch.log");
+        var toolsWithUnknownKindlegen = TestEnv.Tools() with { KindleGenExePath = TestEnv.NotKindlegenExePath };
+
+        var results = new BatchConverter(toolsWithUnknownKindlegen).Run(
+            [NewBook(), NewBook()], new ConversionOptions { OutputEpub = true, OutputMobi = true }, NoProgress, log);
+
+        Assert.All(results, result =>
+        {
+            Assert.True(result.Success, result.Error);
+            Assert.EndsWith(".vertical.epub", Assert.Single(result.Outputs));
+        });
+        AssertMobiSkipNoticeGivenOnceUpFrontAndOnceInSummary(log, MobiExporter.KnownKindleGenSha256);
+    }
+
+    /// <summary>提示在開跑前講一次（含原因）、結尾彙總再提一次，不逐本重複。</summary>
+    private static void AssertMobiSkipNoticeGivenOnceUpFrontAndOnceInSummary(string logPath, string reasonFragment)
+    {
+        var logLines = File.ReadAllLines(logPath);
+        var mobiLines = logLines.Where(line => line.Contains("MOBI")).ToList();
+
+        Assert.Equal(2, mobiLines.Count);
+        Assert.True(Array.IndexOf(logLines, mobiLines[0]) < Array.FindIndex(logLines, line => line.Contains("[1/")));
+        Assert.Contains(reasonFragment, mobiLines[0]);
+        Assert.Contains("改為輸出 EPUB", mobiLines[0]);
+        Assert.Contains("批次完成", mobiLines[1]);
+        Assert.Contains("未產生 MOBI", mobiLines[1]);
     }
 
     [Fact]

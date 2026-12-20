@@ -19,7 +19,7 @@
 - Windows、x64
 - 建置：.NET 10 SDK
 - 執行（框架相依發佈或 `dotnet run`）：**.NET Desktop Runtime 10（x64）** — `windowsdesktop-runtime-10.0.x-win-x64.exe`（WPF 需 `Microsoft.WindowsDesktop.App`；非 ASP.NET Core Runtime、非 SDK）。自含發佈則免裝。
-- **kindlegen.exe**：輸出 MOBI 才需要。Amazon 已停止單獨下載，可由 Kindle Previewer 3 取得；放在 exe 同層。勾了 MOBI 卻找不到它時，程式會在記錄區提示，並改為只輸出 EPUB。**本專案不隨附 kindlegen.exe（授權因素）**，請自備。
+- **kindlegen.exe**：輸出 MOBI 才需要，放在 exe 同層。**本專案不隨附 kindlegen.exe（授權因素）**，請自備；Amazon 已停止單獨下載，需自行取得下述版本（例如手邊其他電子書工具附帶的同版本檔案），並以 SHA-256 確認。程式只執行它認得的版本：**Amazon kindlegen (Windows) V2.9 build 1029-0897292**，SHA-256 為 `a5dd234180344a3241503252fd2b7752b5d7697d12c1c4cbd2cb4beb6cf3aa07`（出處見 `docs/kindlegen-provenance.md`）。勾了 MOBI 卻找不到它，或檔案的 SHA-256 不符（其他版本、被改過的檔案，Kindle Previewer 3 內附的版本也可能不符）時，程式不會執行它，會在記錄區提示並改為只輸出 EPUB。
 
 ## 建置與執行
 
@@ -76,6 +76,6 @@ dotnet test
 - **思源宋體 / 黑體（Noto Serif/Sans CJK TC）**：SIL Open Font License 1.1。（隨附前已由 OTF 轉為 TTF。）
 - **OpenCC 1.4.2**：Apache License 2.0。
 - **HarfBuzz（hb-subset）**：Old MIT License；隨附之 GLib DLL 為 LGPL。
-- **kindlegen.exe**：Amazon 專有，未隨附，使用者自備。
+- **kindlegen.exe**：Amazon 專有，未隨附，使用者自備。只接受 V2.9 build 1029-0897292（見上方「需求」與 `docs/kindlegen-provenance.md`）。
 
 本專案程式碼以 MIT 釋出（如另有 LICENSE 檔以其為準）。

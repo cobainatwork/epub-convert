@@ -32,10 +32,14 @@ public sealed record ConversionOptions
     public bool AppliesTcyDigits => TcyDigitsAvailable && TcyDigits;
 }
 
-/// <summary>外部工具與資產的絕對路徑（由 App 注入；測試指向輸出目錄下的 assets）。</summary>
+/// <summary>
+/// 外部工具與資產的絕對路徑（由 App 注入；測試指向輸出目錄下的 assets）。
+/// KindleGenSha256 是允許執行的 kindlegen.exe 的 SHA-256；沒有「不驗證」的設定，測試要換執行檔就得連雜湊一起換。
+/// </summary>
 public sealed record Toolset(
     string OpenCcDataDir,
     string HbSubsetExePath,
     string KindleGenExePath,
     string SerifFontPath,
-    string SansFontPath);
+    string SansFontPath,
+    string KindleGenSha256 = Mobi.MobiExporter.KnownKindleGenSha256);
