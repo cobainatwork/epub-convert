@@ -1,15 +1,19 @@
 using System.Text;
 using EpubVerticalConverter.Core.Txt;
+using EpubVerticalConverter.Tests.TestData;
 using Xunit;
 
 /// <summary>章節切分（規格 §4）：哪些行成為章節標題、哪些只是疑似標題。</summary>
-public class ChapterSplitTests
+public class ChapterSplitTests : IDisposable
 {
+    private readonly TempDirs _temp = new();
+    public void Dispose() => _temp.Dispose();
+
     private const string Body = "　　內文。";
 
-    private static TxtBook Load(string text)
+    private TxtBook Load(string text)
     {
-        var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, "書.txt");
+        var path = Path.Combine(_temp.New(), "書.txt");
         File.WriteAllText(path, text, new UTF8Encoding(false));
         return TxtBook.Load(path);
     }
@@ -89,7 +93,7 @@ public class ChapterSplitTests
             Book("第一章 起", "第二章 承") + "\n后记：感想\n" + Body + "\n\n番外 一\n" + Body + "\n\n完本感言\n" + Body + "\n");
 
         Assert.Equal(["序", "楔子 夢", "第一章 起", "第二章 承", "后记：感想", "番外 一", "完本感言"], Titles(book));
-        Assert.Equal(["書名", "內容簡介：", "簡介"], book.Preface);
+        Assert.Equal(["書名", "內容簡介：", "簡介"], book.Introduction);
     }
 
     [Fact]
@@ -139,7 +143,7 @@ public class ChapterSplitTests
         Assert.Equal(["第一章 起", "第二章 承", "第三章 轉"], Titles(book));
         var suspect = Assert.Single(book.Suspects);
         Assert.Equal(("第二十章 試閱", "開頭的編號與後文接不上"), (suspect.Text, suspect.Reason));
-        Assert.Equal(["內容簡介：", "第二十章 試閱", "內文。"], book.Preface);
+        Assert.Equal(["內容簡介：", "第二十章 試閱", "內文。"], book.Introduction);
     }
 
     [Fact]
@@ -304,7 +308,7 @@ public class ChapterSplitTests
         var book = Load(text);
 
         var nonEmpty = text.Split('\n').Count(l => l.Trim().Length > 0);
-        Assert.Equal(nonEmpty, book.Preface.Count + book.Chapters.Sum(c => 1 + c.Paragraphs.Count));
+        Assert.Equal(nonEmpty, book.Introduction.Count + book.Chapters.Sum(c => 1 + c.Paragraphs.Count));
     }
 
     [Fact]
@@ -317,7 +321,7 @@ public class ChapterSplitTests
         Assert.Equal(["第 1 段", "第 2 段", "第 3 段"], Titles(book));
         Assert.Equal([3, 3, 1], book.Chapters.Select(c => c.Paragraphs.Count));
         Assert.Equal([1, 4, 7], book.Chapters.Select(c => c.LineNumber));
-        Assert.Empty(book.Preface);
+        Assert.Empty(book.Introduction);
         Assert.Equal("沒有找到章節標題，改為每 10,000 字分一段", book.SplitSummary());
     }
 

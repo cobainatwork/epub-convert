@@ -24,7 +24,7 @@
       <!-- 標題 -->
       <StackPanel Grid.Row="0">
         <TextBlock Text="直排轉換器" Style="{StaticResource Title}"/>
-        <TextBlock Text="簡體 EPUB / TXT　→繁體直排 EPUB / Kindle MOBI" Style="{StaticResource Subtitle}"/>
+        <TextBlock Text="簡體 EPUB / TXT　→　繁體直排 EPUB / Kindle MOBI" Style="{StaticResource Subtitle}"/>
       </StackPanel>
 
       <!-- 拖曳區 -->

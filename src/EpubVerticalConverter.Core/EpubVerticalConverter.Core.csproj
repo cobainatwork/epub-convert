@@ -10,4 +10,9 @@
     <PackageReference Include="AngleSharp" Version="1.5.1" />
   </ItemGroup>
 
+  <!-- 測試要用與管線同一個 OpenConverter 檢查每條轉換規則，它不必對 App 公開 -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="EpubVerticalConverter.Tests" />
+  </ItemGroup>
+
 </Project>

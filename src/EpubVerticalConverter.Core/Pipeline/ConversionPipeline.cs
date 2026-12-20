@@ -80,7 +80,7 @@ public sealed class ConversionPipeline
     /// <summary>把來源檔放進暫存工作目錄：EPUB 解壓縮，TXT 切章後直接寫出書的檔案。</summary>
     private static EpubPackage OpenSource(string input, IProgress<string> progress)
     {
-        if (!Path.GetExtension(input).Equals(".txt", StringComparison.OrdinalIgnoreCase))
+        if (!TxtBook.IsTxt(input))
         {
             progress.Report("載入 EPUB…");
             return EpubPackage.Load(input);
@@ -107,7 +107,7 @@ public sealed class ConversionPipeline
     }
 
     /// <summary>以 opencc-data 目錄 + 選定設定檔名開啟 OpenCC；設定檔名為 null（不轉換規則）時文字原樣輸出。回傳值若可 Dispose，呼叫端用畢須 Dispose。</summary>
-    public static ICharConverter OpenConverter(string openCcDataDir, string? openCcConfig)
+    internal static ICharConverter OpenConverter(string openCcDataDir, string? openCcConfig)
         => openCcConfig is null
             ? NoCharConversion.Instance
             : new OpenCcCharConverter(Path.Combine(openCcDataDir, openCcConfig));

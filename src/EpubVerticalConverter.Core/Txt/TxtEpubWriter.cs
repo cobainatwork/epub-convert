@@ -21,7 +21,7 @@ internal static class TxtEpubWriter
     private const string CoverImageId = "cover-image";
     private const string Language = "zh-TW";
     /// <summary>簡介頁在目錄中的名稱，章節預覽也用這個名稱。</summary>
-    internal const string PrefaceTitle = "簡介";
+    internal const string IntroductionTitle = "簡介";
 
     // 段首縮排兩字；直排樣式只管方向與字型，所以這份在直排與橫排都生效
     private const string BaseCss =
@@ -71,25 +71,31 @@ internal static class TxtEpubWriter
     private static List<Section> SectionsOf(TxtBook book)
     {
         var parts = new List<(string Title, IReadOnlyList<string> Paragraphs, bool IsVolume)>();
-        if (book.Preface.Count > 0)
-            parts.Add((PrefaceTitle, book.Preface, false));
+        if (book.Introduction.Count > 0)
+            parts.Add((IntroductionTitle, book.Introduction, false));
         parts.AddRange(book.Chapters.Select(c => (c.Title, c.Paragraphs, c.IsVolume)));
         return parts.Select((p, i) => new Section(i + 1, p.Title, p.Paragraphs, p.IsVolume)).ToList();
     }
 
-    /// <summary>目錄層級（規格 §4.4）：卷之後的章都屬於最近的那一卷，第一卷之前的放第一層。</summary>
-    private static List<TocEntry> TableOfContents(List<Section> sections)
+    private static List<TocEntry> TableOfContents(List<Section> sections) =>
+        GroupByVolume(sections, s => s.IsVolume).Select(g => new TocEntry(g.Entry, g.Children)).ToList();
+
+    /// <summary>
+    /// 目錄層級（規格 §4.4）：卷之後的章都屬於最近的那一卷，第一卷之前的放第一層。
+    /// 章節預覽算每卷章數也用這份分組，兩邊才不會不一致。
+    /// </summary>
+    internal static List<(T Entry, List<T> Children)> GroupByVolume<T>(IEnumerable<T> items, Func<T, bool> isVolume)
     {
-        var entries = new List<TocEntry>();
-        TocEntry? volume = null;
-        foreach (var section in sections)
+        var entries = new List<(T Entry, List<T> Children)>();
+        List<T>? volumeChildren = null;
+        foreach (var item in items)
         {
-            if (section.IsVolume)
-                entries.Add(volume = new TocEntry(section, []));
-            else if (volume is not null)
-                volume.Children.Add(section);
+            if (isVolume(item))
+                entries.Add((item, volumeChildren = []));
+            else if (volumeChildren is not null)
+                volumeChildren.Add(item);
             else
-                entries.Add(new TocEntry(section, []));
+                entries.Add((item, []));
         }
         return entries;
     }

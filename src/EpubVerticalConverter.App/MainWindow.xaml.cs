@@ -22,7 +22,8 @@ public partial class MainWindow : Window
         CmbRule.ItemsSource = ConversionRule.All;
         CmbRule.SelectedItem = ConversionRule.Default;
         // 螢幕工作區比預設視窗矮時（小筆電、高顯示縮放）不要開得比螢幕高，否則下緣會落在螢幕外
-        Height = Math.Min(Height, SystemParameters.WorkArea.Height);    }
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+    }
 
     private static string Base => AppContext.BaseDirectory;
     private static Toolset Tools() => new(
@@ -86,7 +87,7 @@ public partial class MainWindow : Window
     private void AddInputs(IEnumerable<string> paths)
     {
         var sources = paths.Where(p => p.EndsWith(".epub", StringComparison.OrdinalIgnoreCase)
-                                    || p.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)).ToList();
+                                    || TxtBook.IsTxt(p)).ToList();
         if (sources.Count == 0)
         {
             if (_inputs.Count == 0) MessageBox.Show("請選擇 .epub 或 .txt 檔（可多個）。");
@@ -112,7 +113,12 @@ public partial class MainWindow : Window
         bool any = _inputs.Count > 0;
         DropEmpty.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
         DropList.Visibility  = any ? Visibility.Visible   : Visibility.Collapsed;
-        BtnConvert.IsEnabled = any && !_converting;
+        RefreshActionButtons();
+    }
+
+    private void RefreshActionButtons()
+    {
+        BtnConvert.IsEnabled = _inputs.Count > 0 && !_converting;
         RefreshPreviewButton();
     }
 
@@ -165,8 +171,7 @@ public partial class MainWindow : Window
     private void SetConverting(bool converting)
     {
         _converting = converting;
-        BtnConvert.IsEnabled = !converting && _inputs.Count > 0;
-        RefreshPreviewButton();
+        RefreshActionButtons();
     }
 
     private ConversionOptions ReadOptions() => new()

@@ -8,8 +8,11 @@ using EpubVerticalConverter.Tests.TestData;
 using Xunit;
 
 /// <summary>TXT 來源檔走完整管線。輸出一律照 EPUB 閱讀器的方式以 XML 解析後檢查。</summary>
-public class TxtPipelineTests
+public class TxtPipelineTests : IDisposable
 {
+    private readonly TempDirs _temp = new();
+    public void Dispose() => _temp.Dispose();
+
     private const string Book =
         "這本書的開頭。\n第1章 起\n　　他說<b>&amp;</b>。\n\n第二章 承\n2024年。\n";
 
@@ -24,9 +27,9 @@ public class TxtPipelineTests
         return path;
     }
 
-    private static (ZipArchive zip, List<string> log) Convert(ConversionOptions opts, string text = Book, string name = "小說.TXT")
+    private (ZipArchive zip, List<string> log) Convert(ConversionOptions opts, string text = Book, string name = "小說.TXT")
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
+        var dir = _temp.New();
         var outEpub = Path.Combine(dir, "out.epub");
         var log = new List<string>();
         new ConversionPipeline(TestEnv.Tools()).Run(WriteTxt(dir, text, name), outEpub, opts, new SyncProgress(log.Add));
@@ -142,7 +145,7 @@ public class TxtPipelineTests
     [Fact]
     public void Txt_and_epub_convert_side_by_side_in_one_batch_and_a_failing_txt_does_not_stop_the_others()
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
+        var dir = _temp.New();
         var txt = WriteTxt(dir);
         var epub = MinimalEpub.Create(dir);
         var broken = Path.Combine(dir, "壞檔.txt");
@@ -218,7 +221,7 @@ public class TxtPipelineTests
     public void Chapter_preview_lists_the_same_sections_as_the_converted_book()
     {
         const string text = "這本書的開頭。\n\n第一卷 起源\n\n第一章 开始\n內文\n\n第二捲書記載了遠古的歷史\n\n第二章 承接\n內文\n\n第二卷 發展\n\n第三章 繼續\n內文\n";
-        var dir = Directory.CreateTempSubdirectory().FullName;
+        var dir = _temp.New();
         var preview = TxtPreview.Load(WriteTxt(dir, text, "書.txt"));
         // 不轉換字形、不改標點，目錄標籤才會與 TXT 原文相同
         var (zip, _) = Convert(new ConversionOptions
@@ -244,7 +247,7 @@ public class TxtPipelineTests
     [Fact]
     public void Horizontal_txt_output_is_named_after_the_source_file_and_still_indents_paragraphs()
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
+        var dir = _temp.New();
 
         var result = Assert.Single(new BatchConverter(TestEnv.Tools()).Run(
             [WriteTxt(dir)], new ConversionOptions { OutputEpub = true, OutputMobi = false, Vertical = false }, new SyncProgress(_ => { })));

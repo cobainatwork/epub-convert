@@ -3,9 +3,13 @@ using EpubVerticalConverter.Core.Pipeline;
 using EpubVerticalConverter.Tests.TestData;
 using Xunit;
 
-public class BatchConverterTests
+public class BatchConverterTests : IDisposable
 {
     private static readonly Progress<string> NoProgress = new(_ => { });
+
+    // 只有 TXT 來源功能新增的測試改用它；較早的測試照舊
+    private readonly TempDirs _temp = new();
+    public void Dispose() => _temp.Dispose();
 
     private static string NewBook(string bodyHtml = "<p>简体</p>") =>
         MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName, bodyHtml);
@@ -161,18 +165,18 @@ public class BatchConverterTests
     }
 
     /// <summary>來源檔都叫 sample，輸出同一個資料夾：sample.epub、Sample.txt、另一個資料夾的 sample.epub。</summary>
-    private static string[] ThreeSourcesNamedSample()
+    private string[] ThreeSourcesNamedSample()
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
+        var dir = _temp.New();
         var txt = Path.Combine(dir, "Sample.txt");
         File.WriteAllText(txt, "第1章 起\n內文");
-        return [MinimalEpub.Create(dir), txt, MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName)];
+        return [MinimalEpub.Create(dir), txt, MinimalEpub.Create(_temp.New())];
     }
 
     [Fact]
     public void Later_sources_in_the_same_batch_with_the_same_output_name_are_numbered_and_the_rename_is_logged()
     {
-        var outDir = Directory.CreateTempSubdirectory().FullName;
+        var outDir = _temp.New();
         var log = Path.Combine(outDir, "batch.log");
 
         var results = new BatchConverter(TestEnv.Tools()).Run(
@@ -191,7 +195,7 @@ public class BatchConverterTests
     [Fact]
     public void A_book_that_failed_without_output_does_not_force_the_next_one_to_be_renamed()
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
+        var dir = _temp.New();
         var broken = Path.Combine(dir, "sample.txt");
         File.WriteAllBytes(broken, [0x00, 0x01, 0x02, 0x03]);   // 判斷不出編碼，轉換失敗
 
@@ -205,12 +209,12 @@ public class BatchConverterTests
     [Fact]
     public void An_output_left_by_an_earlier_batch_is_still_overwritten_not_renamed()
     {
-        var outDir = Directory.CreateTempSubdirectory().FullName;
+        var outDir = _temp.New();
         var old = Path.Combine(outDir, "sample.vertical.epub");
         File.WriteAllText(old, "上一次的舊檔");
 
         var result = Assert.Single(new BatchConverter(TestEnv.Tools()).Run(
-            [MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName)],
+            [MinimalEpub.Create(_temp.New())],
             new ConversionOptions { OutputEpub = true, OutputMobi = false }, NoProgress, outputDir: outDir));
 
         Assert.Equal(old, Assert.Single(result.Outputs));

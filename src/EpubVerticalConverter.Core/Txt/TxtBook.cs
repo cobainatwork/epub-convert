@@ -10,18 +10,22 @@ namespace EpubVerticalConverter.Core.Txt;
 public sealed record TxtChapter(string Title, IReadOnlyList<string> Paragraphs, int LineNumber = 0, bool IsVolume = false);
 
 /// <summary>
-/// 讀進來並完成章節切分的 TXT。<see cref="Preface"/> 是第一個卷或章標題之前、要印在簡介頁的段落
+/// 讀進來並完成章節切分的 TXT。<see cref="Introduction"/> 是第一個卷或章標題之前、要印在簡介頁的段落
 /// （書名行與作者行已拿掉）。<see cref="Author"/> 找不到時是空字串。
 /// <see cref="Chapters"/> 依閱讀順序列出卷、章（或找不到標題時的長度分段，見 <see cref="SplitByLength"/>）；
 /// <see cref="Suspects"/> 是疑似標題（當成內文輸出）。轉換與章節預覽都由 <see cref="Load"/> 取得同一份切分結果。
 /// </summary>
 public sealed record TxtBook(
-    string Title, string Author, IReadOnlyList<string> Preface, IReadOnlyList<TxtChapter> Chapters,
+    string Title, string Author, IReadOnlyList<string> Introduction, IReadOnlyList<TxtChapter> Chapters,
     IReadOnlyList<SuspectedHeading> Suspects, bool SplitByLength)
 {
     private const long MaxFileBytes = 200L * 1024 * 1024;
     // 每卷、每章、每段一個檔案；EPUB 處理上限是 10,000 個檔案，留空間給目錄、樣式、字型等
     private const int MaxChapters = 9_000;
+
+    /// <summary>副檔名為 .txt（不分大小寫）的來源檔當 TXT 處理，其餘當 EPUB。</summary>
+    public static bool IsTxt(string path) =>
+        Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase);
 
     /// <exception cref="InvalidDataException">編碼不支援、沒有文字，或超過大小、章數上限。</exception>
     public static TxtBook Load(string txtPath)
@@ -31,15 +35,15 @@ public sealed record TxtBook(
 
         // 章節切分要看縮排與空行，所以交給它的是未去空白、含空行的原始行
         var lines = ReadLines(txtPath).Select(WithoutXmlDisallowedChars).ToList();
-        var (preface, chapters, suspects, splitByLength) = ChapterSplitter.Split(lines);
+        var (introduction, chapters, suspects, splitByLength) = ChapterSplitter.Split(lines);
 
-        if (preface.Count == 0 && chapters.Count == 0)
+        if (introduction.Count == 0 && chapters.Count == 0)
             throw new InvalidDataException("TXT 檔案沒有文字（空檔或只有空白）。");
         if (chapters.Count > MaxChapters)
             throw new InvalidDataException($"偵測到 {chapters.Count:N0} 個卷、章或段，超過上限 {MaxChapters:N0} 個，不予處理。");
-        // 沒有章節標題（改為長度分段）時 preface 是空的，整本都是正文，不從中找書名行與作者行
-        var (title, author, introduction) = TxtBookInfo.Of(txtPath, preface);
-        return new TxtBook(title, author, introduction, chapters, suspects, splitByLength);
+        // 沒有章節標題（改為長度分段）時 introduction 是空的，整本都是正文，不從中找書名行與作者行
+        var (title, author, introductionPage) = TxtBookInfo.Of(txtPath, introduction);
+        return new TxtBook(title, author, introductionPage, chapters, suspects, splitByLength);
     }
 
     /// <summary>記錄區的章節切分摘要（規格 §2.4）。</summary>

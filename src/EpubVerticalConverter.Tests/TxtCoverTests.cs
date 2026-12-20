@@ -7,8 +7,11 @@ using EpubVerticalConverter.Tests.TestData;
 using Xunit;
 
 /// <summary>TXT 旁的同名圖片當封面（規格 §7.2）。圖片只需檔頭正確，管線不解碼圖片。</summary>
-public class TxtCoverTests
+public class TxtCoverTests : IDisposable
 {
+    private readonly TempDirs _temp = new();
+    public void Dispose() => _temp.Dispose();
+
     private const string Book = "本書簡介。\n第一章 起\n內文";
 
     private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F'];
@@ -52,9 +55,9 @@ public class TxtCoverTests
     }
 
     /// <summary>在暫存資料夾放「小說.txt」與指定的圖片後轉換。</summary>
-    private static Converted Convert((string Name, byte[] Bytes)[] images, bool lockImages = false)
+    private Converted Convert((string Name, byte[] Bytes)[] images, bool lockImages = false)
     {
-        var dir = Directory.CreateTempSubdirectory().FullName;
+        var dir = _temp.New();
         var txt = Path.Combine(dir, "小說.txt");
         File.WriteAllText(txt, Book, new UTF8Encoding(false));
         foreach (var (name, bytes) in images)

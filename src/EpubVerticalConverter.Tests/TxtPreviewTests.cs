@@ -1,13 +1,17 @@
 using System.Text;
 using EpubVerticalConverter.Core.Txt;
+using EpubVerticalConverter.Tests.TestData;
 using Xunit;
 
 /// <summary>章節預覽（規格 §2.3）：轉換前列出一本 TXT 會被切成什麼樣子。</summary>
-public class TxtPreviewTests
+public class TxtPreviewTests : IDisposable
 {
-    private static string WriteTxt(string text, string name = "書名.txt")
+    private readonly TempDirs _temp = new();
+    public void Dispose() => _temp.Dispose();
+
+    private string WriteTxt(string text, string name = "書名.txt")
     {
-        var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, name);
+        var path = Path.Combine(_temp.New(), name);
         File.WriteAllText(path, text, new UTF8Encoding(false));
         return path;
     }

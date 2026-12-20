@@ -1,17 +1,21 @@
 using System.Text;
 using EpubVerticalConverter.Core.Txt;
+using EpubVerticalConverter.Tests.TestData;
 using Xunit;
 
-public class TxtBookTests
+public class TxtBookTests : IDisposable
 {
-    private static string WriteTxt(byte[] content, string name = "書名.txt")
+    private readonly TempDirs _temp = new();
+    public void Dispose() => _temp.Dispose();
+
+    private string WriteTxt(byte[] content, string name = "書名.txt")
     {
-        var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, name);
+        var path = Path.Combine(_temp.New(), name);
         File.WriteAllBytes(path, content);
         return path;
     }
 
-    private static string WriteTxt(string text, string name = "書名.txt") =>
+    private string WriteTxt(string text, string name = "書名.txt") =>
         WriteTxt(new UTF8Encoding(false).GetBytes(text), name);
 
     [Fact]
@@ -21,7 +25,7 @@ public class TxtBookTests
             "第1章 開端\r\n　　他走了。\r\n\r\n  她來了。 \n第二章 轉折\r這是開天闢地的第一回\n  第三回 尾聲\n最後一行"));
 
         Assert.Equal("書名", book.Title);
-        Assert.Empty(book.Preface);
+        Assert.Empty(book.Introduction);
         Assert.Equal(["第1章 開端", "第二章 轉折", "第三回 尾聲"], book.Chapters.Select(c => c.Title));
         Assert.Equal(["他走了。", "她來了。"], book.Chapters[0].Paragraphs);
         Assert.Equal(["這是開天闢地的第一回"], book.Chapters[1].Paragraphs);

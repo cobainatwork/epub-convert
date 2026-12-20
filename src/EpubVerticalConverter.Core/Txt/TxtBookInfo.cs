@@ -20,22 +20,22 @@ internal static class TxtBookInfo
     /// 書名：檔名中《》內的文字，否則整個檔名。作者：檔名中「作者：」之後，否則開頭文字的作者行，否則空白。
     /// 開頭文字中的書名行與作者行只當書籍資訊，其餘留給簡介頁。
     /// </summary>
-    /// <param name="opening">第一個章節標題之前的段落。沒有任何章節標題時傳空清單：那時整本都是正文。</param>
-    public static (string Title, string Author, List<string> Introduction) Of(string txtPath, IReadOnlyList<string> opening)
+    /// <param name="introduction">第一個章節標題之前的段落。沒有任何章節標題時傳空清單：那時整本都是正文。</param>
+    public static (string Title, string Author, List<string> Introduction) Of(string txtPath, IReadOnlyList<string> introduction)
     {
         var name = Path.GetFileNameWithoutExtension(txtPath);
         var title = TitleInBrackets.Match(name) is { Success: true } t ? t.Groups[1].Value : name;
         var author = AuthorIn(AuthorInFileName.Match(name));
 
-        var introduction = new List<string>();
-        foreach (var line in opening)
+        var introductionPage = new List<string>();
+        foreach (var line in introduction)
         {
             if (AuthorLine.Match(line) is { Success: true } authorLine)
                 author = author.Length > 0 ? author : AuthorIn(authorLine);
             else if (!IsTitleLine(line, title))
-                introduction.Add(line);
+                introductionPage.Add(line);
         }
-        return (title, author, introduction);
+        return (title, author, introductionPage);
     }
 
     /// <summary>去掉《》與「書名：」後與書名相同的行。</summary>

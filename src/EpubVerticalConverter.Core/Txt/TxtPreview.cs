@@ -20,26 +20,24 @@ public sealed record TxtPreview(string Summary, IReadOnlyList<TxtPreviewRow> Row
 
     /// <summary>「預覽章節」按鈕可按：佇列中恰好選取一個 TXT，且沒有轉換進行中。</summary>
     public static bool CanOpen(IReadOnlyCollection<string> selectedPaths, bool converting) =>
-        !converting && selectedPaths.Count == 1
-        && Path.GetExtension(selectedPaths.First()).Equals(".txt", StringComparison.OrdinalIgnoreCase);
+        !converting && selectedPaths.Count == 1 && TxtBook.IsTxt(selectedPaths.First());
 
     private static List<TxtPreviewRow> RowsOf(TxtBook book)
     {
         var rows = new List<TxtPreviewRow>();
-        if (book.Preface.Count > 0)
-            rows.Add(new TxtPreviewRow(TxtEpubWriter.PrefaceTitle, null, CharCountDetail(book.Preface), false));
-        for (var i = 0; i < book.Chapters.Count; i++)
+        if (book.Introduction.Count > 0)
+            rows.Add(new TxtPreviewRow(TxtEpubWriter.IntroductionTitle, null, CharCountDetail(book.Introduction), false));
+        // 卷的章數照目錄的層級算（規格 §4.4）
+        foreach (var (entry, children) in TxtEpubWriter.GroupByVolume(book.Chapters, c => c.IsVolume))
         {
-            var chapter = book.Chapters[i];
-            var detail = chapter.IsVolume ? $"{ChaptersInVolume(book.Chapters, i):N0} 章" : CharCountDetail(chapter.Paragraphs);
-            rows.Add(new TxtPreviewRow(chapter.Title, chapter.LineNumber, detail, chapter.IsVolume));
+            rows.Add(RowOf(entry, entry.IsVolume ? $"{children.Count:N0} 章" : CharCountDetail(entry.Paragraphs)));
+            rows.AddRange(children.Select(c => RowOf(c, CharCountDetail(c.Paragraphs))));
         }
         return rows;
     }
 
-    // 卷之後到下一卷之前的章都屬於這一卷，與目錄的層級相同（規格 §4.4）
-    private static int ChaptersInVolume(IReadOnlyList<TxtChapter> chapters, int volumeIndex) =>
-        chapters.Skip(volumeIndex + 1).TakeWhile(c => !c.IsVolume).Count();
+    private static TxtPreviewRow RowOf(TxtChapter chapter, string detail) =>
+        new(chapter.Title, chapter.LineNumber, detail, chapter.IsVolume);
 
     private static string CharCountDetail(IEnumerable<string> paragraphs) =>
         $"{paragraphs.Sum(ChapterSplitter.CharCount):N0} 字";

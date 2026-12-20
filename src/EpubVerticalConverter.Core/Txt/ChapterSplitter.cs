@@ -7,7 +7,7 @@ public sealed record SuspectedHeading(int LineNumber, string Text, string Reason
 
 /// <summary>章節切分的結果。<see cref="Chapters"/> 依閱讀順序列出卷、章或段；<see cref="SplitByLength"/> 表示找不到標題而改依長度分段。</summary>
 internal sealed record ChapterSplit(
-    List<string> Preface, List<TxtChapter> Chapters, List<SuspectedHeading> Suspects, bool SplitByLength);
+    List<string> Introduction, List<TxtChapter> Chapters, List<SuspectedHeading> Suspects, bool SplitByLength);
 
 /// <summary>
 /// 依規格 §4 做章節切分：先掃全書找出候選行並統計版面與寫法的規律，再逐行決定採用與否。
@@ -219,12 +219,12 @@ internal static class ChapterSplitter
             rejected.TryAdd(c.Index, reason);
     }
 
-    /// <summary>每個採用的標題開始新的一卷或一章；第一個標題之前的段落歸入 preface。未採用的候選行照常是內文。</summary>
+    /// <summary>每個採用的標題開始新的一卷或一章；第一個標題之前的段落歸入 introduction。未採用的候選行照常是內文。</summary>
     private static ChapterSplit SplitAtHeadings(IReadOnlyList<string> lines, Dictionary<int, Candidate> headings, List<SuspectedHeading> suspects)
     {
-        var preface = new List<string>();
+        var introduction = new List<string>();
         var chapters = new List<TxtChapter>();
-        var current = preface;
+        var current = introduction;
         for (var i = 0; i < lines.Count; i++)
         {
             if (headings.TryGetValue(i, out var heading))
@@ -237,7 +237,7 @@ internal static class ChapterSplitter
                 current.Add(paragraph);
             }
         }
-        return new ChapterSplit(preface, chapters, suspects, SplitByLength: false);
+        return new ChapterSplit(introduction, chapters, suspects, SplitByLength: false);
     }
 
     /// <summary>§4.7：約每 10,000 字（不含空白）分一段，只在段落之間切，命名「第 1 段」「第 2 段」…</summary>

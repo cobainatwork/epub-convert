@@ -1,13 +1,17 @@
 using System.Text;
 using EpubVerticalConverter.Core.Txt;
+using EpubVerticalConverter.Tests.TestData;
 using Xunit;
 
 /// <summary>TXT 的書名、作者與簡介頁內容（規格 §4.6、§7.1）。</summary>
-public class TxtBookInfoTests
+public class TxtBookInfoTests : IDisposable
 {
-    private static TxtBook Load(string name, string text = "第一章 起\n內文")
+    private readonly TempDirs _temp = new();
+    public void Dispose() => _temp.Dispose();
+
+    private TxtBook Load(string name, string text = "第一章 起\n內文")
     {
-        var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, name);
+        var path = Path.Combine(_temp.New(), name);
         File.WriteAllText(path, text, new UTF8Encoding(false));
         return TxtBook.Load(path);
     }
@@ -32,7 +36,7 @@ public class TxtBookInfoTests
         var book = Load("《超神机械师》作者：齐佩甲.txt",
             "《超神机械师》\n书名：超神机械师\n作者：齐佩甲\n本书由某网站整理\n内容简介：\n他重生了。\n本书作者：不是作者行\n第一章 起\n内文");
 
-        Assert.Equal(["本书由某网站整理", "内容简介：", "他重生了。", "本书作者：不是作者行"], book.Preface);
+        Assert.Equal(["本书由某网站整理", "内容简介：", "他重生了。", "本书作者：不是作者行"], book.Introduction);
         Assert.Equal("第一章 起", Assert.Single(book.Chapters).Title);
     }
 
@@ -41,7 +45,7 @@ public class TxtBookInfoTests
     {
         var book = Load("書.txt", "《另一本書》\n第一章 起");
 
-        Assert.Equal(["《另一本書》"], book.Preface);
+        Assert.Equal(["《另一本書》"], book.Introduction);
     }
 
     [Theory]
@@ -52,7 +56,7 @@ public class TxtBookInfoTests
         var book = Load("書.txt", $"簡介文字\n{authorLine}\n第一章 起");
 
         Assert.Equal(author, book.Author);
-        Assert.Equal(["簡介文字"], book.Preface);
+        Assert.Equal(["簡介文字"], book.Introduction);
     }
 
     [Fact]
@@ -64,6 +68,6 @@ public class TxtBookInfoTests
     [Fact]
     public void A_book_with_only_title_and_author_lines_before_the_first_chapter_has_no_introduction()
     {
-        Assert.Empty(Load("《書》.txt", "書名:書\n作者：甲\n第一章 起").Preface);
+        Assert.Empty(Load("《書》.txt", "書名:書\n作者：甲\n第一章 起").Introduction);
     }
 }
