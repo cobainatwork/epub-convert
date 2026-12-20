@@ -19,6 +19,9 @@ public sealed record PreviewGroupHeading(string Title, int Group)
     public string Problem => "";
 }
 
+/// <summary>編修或還原後由 TXT 重新計算的內容；<see cref="Notice"/> 是要提示的話（原檔讀不了、已備份 .bak），沒有時為 null。</summary>
+public sealed record PreviewEdited(TxtPreviewBrowser Browser, string? Notice);
+
 /// <summary>§4.2 的篩選鈕。</summary>
 public enum PreviewFilter { All, TooShort, Duplicate, Suspect, Edited }
 
@@ -97,32 +100,32 @@ public sealed class TxtPreviewBrowser
     /// <exception cref="InvalidDataException">與轉換時相同：編碼不支援、沒有文字，或超過上限。</exception>
     public static TxtPreviewBrowser Load(string txtPath, int shortThreshold) => new(txtPath, TxtBook.Load(txtPath), shortThreshold);
 
-    // 以下編修與還原都立即寫入章節設定檔，再由 TXT 重新計算（§8 不變量）。Notice 是要提示的話（原檔讀不了、已備份 .bak），沒有時為 null。
+    // 以下編修與還原都立即寫入章節設定檔，再由 TXT 重新計算（§8 不變量），回傳 PreviewEdited。
     // 寫入失敗丟 IOException「無法儲存章節設定檔：<原因>」，編修不生效。
 
     /// <summary>§6.1 改標題。</summary>
     /// <exception cref="ArgumentException">新標題空白。</exception>
-    public (TxtPreviewBrowser Browser, string? Notice) Rename(TxtPreviewRow row, string newTitle) =>
+    public PreviewEdited Rename(TxtPreviewRow row, string newTitle) =>
         Reloaded(ChapterSettings.Rename(_txtPath, row.LineNumber!.Value, newTitle));
 
     /// <summary>§6.2 刪除章節（可多選）。</summary>
-    public (TxtPreviewBrowser Browser, string? Notice) Delete(IReadOnlyCollection<TxtPreviewRow> rows) =>
+    public PreviewEdited Delete(IReadOnlyCollection<TxtPreviewRow> rows) =>
         Reloaded(ChapterSettings.Delete(_txtPath, [.. rows.Select(r => r.LineNumber!.Value)]));
 
     /// <summary>§4.6 還原一筆（對不上 TXT 的則是移除這一筆），順序不限。</summary>
-    public (TxtPreviewBrowser Browser, string? Notice) Restore(EditedRow row) => Reloaded(ChapterSettings.Restore(_txtPath, row.Edit));
+    public PreviewEdited Restore(EditedRow row) => Reloaded(ChapterSettings.Restore(_txtPath, row.Edit));
 
     /// <summary>§5.3「還原為自動判斷」與 §4.6 還原（或移除）層級調整那一筆；改標題與刪除保留。</summary>
-    public (TxtPreviewBrowser Browser, string? Notice) RestoreLevels() => Reloaded(ChapterSettings.RestoreLevels(_txtPath));
+    public PreviewEdited RestoreLevels() => Reloaded(ChapterSettings.RestoreLevels(_txtPath));
 
     /// <summary>§4.6 全部還原：刪除章節設定檔，回到程式自動切分的結果。</summary>
-    public (TxtPreviewBrowser Browser, string? Notice) RestoreAll() => Reloaded(ChapterSettings.RestoreAll(_txtPath));
+    public PreviewEdited RestoreAll() => Reloaded(ChapterSettings.RestoreAll(_txtPath));
 
     /// <summary>§5.3 層級調整：依這組層級重新切分，再套用改標題與刪除。</summary>
     /// <exception cref="ArgumentException">組合不合法，或單位與偵測到的不同。</exception>
-    public (TxtPreviewBrowser Browser, string? Notice) SetLevels(IReadOnlyDictionary<string, int> levels) =>
+    public PreviewEdited SetLevels(IReadOnlyDictionary<string, int> levels) =>
         // 沒有改動時不寫檔，否則「已編修」會多出一筆什麼都沒變的層級調整
-        IsCurrent(levels) ? (this, null) : Reloaded(ChapterSettings.SetLevels(_txtPath, levels));
+        IsCurrent(levels) ? new(this, null) : Reloaded(ChapterSettings.SetLevels(_txtPath, levels));
 
     private bool IsCurrent(IReadOnlyDictionary<string, int> levels) =>
         levels.Count == Units.Count && Units.All(u => levels.GetValueOrDefault(u.Unit) == u.Level);
@@ -172,7 +175,7 @@ public sealed class TxtPreviewBrowser
             : text;
     }
 
-    private (TxtPreviewBrowser, string?) Reloaded(string? notice) => (Load(_txtPath, _shortThreshold), notice);
+    private PreviewEdited Reloaded(string? notice) => new(Load(_txtPath, _shortThreshold), notice);
 
     public IReadOnlyList<PreviewGroup> Groups { get; }
 

@@ -121,14 +121,17 @@ public partial class ChapterPreviewWindow : Window
         RestoreAllButton.IsEnabled = _browser.CountOf(PreviewFilter.Edited) > 0;
     }
 
+    /// <summary>§4.2 的篩選鈕、對應的篩選與鈕上的名稱。</summary>
+    private (RadioButton Button, PreviewFilter Filter, string Name)[] FilterButtons =>
+    [
+        (FilterAll, PreviewFilter.All, "全部"), (FilterTooShort, PreviewFilter.TooShort, "過短"),
+        (FilterDuplicate, PreviewFilter.Duplicate, "編號重複"), (FilterSuspect, PreviewFilter.Suspect, "疑似標題"),
+        (FilterEdited, PreviewFilter.Edited, "已編修"),
+    ];
+
     private void RefreshFilterButtons()
     {
-        foreach (var (button, filter, name) in new[]
-        {
-            (FilterAll, PreviewFilter.All, "全部"), (FilterTooShort, PreviewFilter.TooShort, "過短"),
-            (FilterDuplicate, PreviewFilter.Duplicate, "編號重複"), (FilterSuspect, PreviewFilter.Suspect, "疑似標題"),
-            (FilterEdited, PreviewFilter.Edited, "已編修"),
-        })
+        foreach (var (button, filter, name) in FilterButtons)
         {
             var count = _browser!.CountOf(filter);
             button.Content = $"{name} {count:N0}";
@@ -194,7 +197,7 @@ public partial class ChapterPreviewWindow : Window
     private void OnRowSelected(object s, SelectionChangedEventArgs e)
     {
         RefreshEditButtons();
-        ShowContent(_browser!.ContentOf(ChapterList.SelectedItems.Cast<object>().ToList()));
+        ShowContent(_browser!.ContentOf(Selected));
     }
 
     private void ShowContent(PreviewContent content)
@@ -206,11 +209,8 @@ public partial class ChapterPreviewWindow : Window
 
     private void OnFilterChecked(object s, RoutedEventArgs e)
     {
-        _filter = s == FilterTooShort ? PreviewFilter.TooShort
-            : s == FilterDuplicate ? PreviewFilter.Duplicate
-            : s == FilterSuspect ? PreviewFilter.Suspect
-            : s == FilterEdited ? PreviewFilter.Edited
-            : PreviewFilter.All;
+        // 「全部」在 XAML 載入中就觸發 Checked，那時其他鈕的欄位可能還沒指定；找不到時是預設值 All
+        _filter = FilterButtons.FirstOrDefault(f => f.Button == s).Filter;
         Refresh();
     }
 
@@ -303,7 +303,7 @@ public partial class ChapterPreviewWindow : Window
     /// <summary>
     /// 在背景寫入章節設定檔並由 TXT 重新計算，再換上新內容。寫入失敗時顯示原因，編修不生效、畫面不變（§6.3）。
     /// </summary>
-    private async Task EditAsync(Func<TxtPreviewBrowser, (TxtPreviewBrowser, string?)> edit, int? reselect = null)
+    private async Task EditAsync(Func<TxtPreviewBrowser, PreviewEdited> edit, int? reselect = null)
     {
         var browser = _browser!;
         IsEnabled = false;
