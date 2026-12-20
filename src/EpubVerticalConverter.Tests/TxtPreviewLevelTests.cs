@@ -98,6 +98,24 @@ public class TxtPreviewLevelTests : IDisposable
         // 還原為自動判斷後卷又成了疑似標題，改卷名的那一筆對不上
         Assert.Equal("調整層級後，有 1 筆編修將對不上。", browser.LevelsConfirmation(levels: null));
         Assert.Null(browser.LevelsConfirmation(Levels("卷:1,章:2")));
+        Assert.Equal("調整層級後，有 1 筆編修將對不上。", browser.LevelsConfirmation(Levels("卷:1,章:1")));
+    }
+
+    [Fact]
+    public void The_level_adjustment_is_listed_above_edits_that_no_longer_match()
+    {
+        var txt = Txt(VolumesAfterManyChapters);
+        var browser = TxtPreviewBrowser.Load(txt, 0).SetLevels(Levels("卷:1,章:2")).Browser;
+        browser = browser.Rename(Row(browser, "第一卷 甲"), "第一卷 新名").Browser;
+        // TXT 中卷名被改掉：改標題那一筆對不上，單位組合不變，層級調整仍套用
+        File.WriteAllText(txt, VolumesAfterManyChapters.Replace("第一卷 甲", "第一卷 丙"), new UTF8Encoding(false));
+        browser = TxtPreviewBrowser.Load(txt, 0);
+
+        Assert.Equal(
+        [
+            "層級調整 卷、章 → 卷 第 1 層、章 第 2 層 @||還原",
+            "# 對不上 TXT，已略過", "改標題 第一卷 甲 → 第一卷 新名 @第 12 行|對不上，已略過|移除",
+        ], Edited(browser).Take(3));
     }
 
     [Fact]
