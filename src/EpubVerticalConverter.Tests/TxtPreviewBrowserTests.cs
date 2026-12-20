@@ -168,7 +168,7 @@ public class TxtPreviewBrowserTests : IDisposable
         var two = Load(TwoLevels, 4);
         Assert.Equal(("偵測到 2 卷、11 章", "層級：卷 ＞ 章"), (two.Summary, two.LevelText));
         // 「全部」是最下層章節數；全書都是內文 3 字的章節
-        Assert.Equal([11, 11, 0, 0], Enum.GetValues<PreviewFilter>().Select(two.CountOf));
+        Assert.Equal([11, 11, 0, 0, 0], Enum.GetValues<PreviewFilter>().Select(two.CountOf));
 
         Assert.Equal(("偵測到 2 部、5 卷、22 章", "層級：部 ＞ 卷 ＞ 章"), (Load(ThreeLevels).Summary, Load(ThreeLevels).LevelText));
 
@@ -177,7 +177,7 @@ public class TxtPreviewBrowserTests : IDisposable
 
         var none = Load(Segments);
         Assert.Equal(("沒有找到章節標題，將每 10,000 字分一段，共 150 段", null), (none.Summary, none.LevelText));
-        Assert.Equal([150, 0, 0, 0], Enum.GetValues<PreviewFilter>().Select(none.CountOf));
+        Assert.Equal([150, 0, 0, 0, 0], Enum.GetValues<PreviewFilter>().Select(none.CountOf));
     }
 
     [Fact]

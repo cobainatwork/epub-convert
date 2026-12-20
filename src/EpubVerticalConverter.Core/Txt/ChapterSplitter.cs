@@ -86,7 +86,10 @@ internal static class ChapterSplitter
         edits ??= [];
         var editOf = MatchEdits(headings, edits);
         var outcome = new ChapterEditOutcome(editOf.Count, [.. edits.Except(editOf.Values)],
-            LevelsApplied: levelsMatch, LevelsUnmatched: levels is not null && !levelsMatch);
+            LevelsApplied: levelsMatch, LevelsUnmatched: levels is not null && !levelsMatch)
+        {
+            AppliedAt = editOf.ToDictionary(e => e.Key + 1, e => e.Value),
+        };
         var units = UnitsOf(levelOf, candidates, headings);
         if (headings.Count == 0)
             return new ChapterSplit([], SplitByLength(lines), suspects, SplitByLength: true) { Edits = outcome, Units = units };

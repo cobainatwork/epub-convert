@@ -54,16 +54,16 @@ public sealed record TxtPreview(string Summary, IReadOnlyList<TxtPreviewRow> Row
                 var detail = chapter.IsUpper
                     ? $"{LowestUnder(children):N0} {lowestName}"
                     : CharCountDetail(chapter.Paragraphs);
-                rows.Add(new TxtPreviewRow(chapter.Title, chapter.LineNumber, detail, chapter.IsUpper, depth, ProblemOf(chapter.LineNumber, issues)));
+                rows.Add(new TxtPreviewRow(chapter.Title, chapter.LineNumber, detail, chapter.IsUpper, depth, ProblemOf(chapter.LineNumber, issues, book.Edits)));
                 AddRows(children, depth + 1);
             }
         }
     }
 
     /// <summary>
-    /// §4.4：「過短」「編號重複（與第 N 行相同）」；其他同號者兩個以內全列，超過時列前兩個再加總數「等 K 處」。
+    /// §4.4：「過短」「編號重複（與第 N 行相同）」；其他同號者兩個以內全列，超過時列前兩個再加總數「等 K 處」；「已改名」。
     /// </summary>
-    private static string ProblemOf(int line, ChapterIssues issues)
+    private static string ProblemOf(int line, ChapterIssues issues, ChapterEditOutcome edits)
     {
         var problems = new List<string>();
         if (issues.TooShort.Contains(line)) problems.Add("過短");
@@ -72,6 +72,7 @@ public sealed record TxtPreview(string Summary, IReadOnlyList<TxtPreviewRow> Row
             var listed = string.Join("、", others.Take(2).Select(n => n.ToString("N0")));
             problems.Add(others.Count > 2 ? $"編號重複（與第 {listed} 行等 {others.Count:N0} 處相同）" : $"編號重複（與第 {listed} 行相同）");
         }
+        if (edits.AppliedAt.TryGetValue(line, out var edit) && edit.Action == ChapterEditAction.Rename) problems.Add("已改名");
         return string.Join("、", problems);
     }
 

@@ -19,8 +19,24 @@ public sealed record PreviewGroupHeading(string Title, int Group)
     public string Problem => "";
 }
 
-/// <summary>§4.2 的篩選鈕（「已編修」另見編修功能）。</summary>
-public enum PreviewFilter { All, TooShort, Duplicate, Suspect }
+/// <summary>§4.2 的篩選鈕。</summary>
+public enum PreviewFilter { All, TooShort, Duplicate, Suspect, Edited }
+
+/// <summary>
+/// 「已編修」中的一筆（§4.6）。<see cref="Line"/> 是標題在目前 TXT 中的行號；對不上 TXT 時為 null，顯示記錄時的行號。
+/// </summary>
+public sealed record EditedRow(ChapterEdit Edit, int? Line)
+{
+    public bool Unmatched => Line is null;
+    public string ActionText => Edit.Action == ChapterEditAction.Rename ? "改標題" : "刪除";
+    /// <summary>原標題；與組名列同名，組名寫在同一欄。</summary>
+    public string Text => Edit.Original;
+    public string Change => Edit.NewTitle ?? "";
+    public string LineText => $"第 {Line ?? Edit.LineNumber:N0} 行";
+    public string Status => Unmatched ? "對不上，已略過" : "";
+    /// <summary>對不上的只能移除這一筆。</summary>
+    public string RestoreText => Unmatched ? "移除" : "還原";
+}
 
 /// <summary>
 /// 右側清單的內容。<see cref="Items"/> 是 <see cref="TxtPreviewRow"/>，「疑似標題」篩選時是 <see cref="SuspectedHeading"/>；
@@ -44,14 +60,20 @@ public sealed class TxtPreviewBrowser
 {
     private const int GroupSize = 100;
     private const int ContentParagraphs = 30;
+    /// <summary>「已編修」中對不上 TXT 的編修的組名列：不屬於 <see cref="Groups"/> 的任何一組。</summary>
+    public const int UnmatchedGroup = -1;
+    private readonly string _txtPath;
+    private readonly int _shortThreshold;
     private readonly TxtBook _book;
     private readonly ChapterIssues _issues;
     // 簡介不在清單中，在左側另列（§4.3）；所以每一列都有行號，下面的 LineNumber! 不會是 null
     private readonly List<TxtPreviewRow> _rows;
     private readonly Dictionary<int, TxtChapter> _chapterAt;
 
-    private TxtPreviewBrowser(TxtBook book, int shortThreshold)
+    private TxtPreviewBrowser(string txtPath, TxtBook book, int shortThreshold)
     {
+        _txtPath = txtPath;
+        _shortThreshold = shortThreshold;
         _book = book;
         _issues = ChapterIssues.Of(book, shortThreshold);
         _rows = TxtPreview.Of(book, shortThreshold).Rows.Where(r => r.LineNumber is not null).ToList();
@@ -60,7 +82,54 @@ public sealed class TxtPreviewBrowser
     }
 
     /// <exception cref="InvalidDataException">與轉換時相同：編碼不支援、沒有文字，或超過上限。</exception>
-    public static TxtPreviewBrowser Load(string txtPath, int shortThreshold) => new(TxtBook.Load(txtPath), shortThreshold);
+    public static TxtPreviewBrowser Load(string txtPath, int shortThreshold) => new(txtPath, TxtBook.Load(txtPath), shortThreshold);
+
+    // 以下編修與還原都立即寫入章節設定檔，再由 TXT 重新計算（§8 不變量）。Notice 是要提示的話（原檔讀不了、已備份 .bak），沒有時為 null。
+    // 寫入失敗丟 IOException「無法儲存章節設定檔：<原因>」，編修不生效。
+
+    /// <summary>§6.1 改標題。</summary>
+    /// <exception cref="ArgumentException">新標題空白。</exception>
+    public (TxtPreviewBrowser Browser, string? Notice) Rename(TxtPreviewRow row, string newTitle) =>
+        Reloaded(ChapterSettings.Rename(_txtPath, row.LineNumber!.Value, newTitle));
+
+    /// <summary>§6.2 刪除章節（可多選）。</summary>
+    public (TxtPreviewBrowser Browser, string? Notice) Delete(IReadOnlyCollection<TxtPreviewRow> rows) =>
+        Reloaded(ChapterSettings.Delete(_txtPath, [.. rows.Select(r => r.LineNumber!.Value)]));
+
+    /// <summary>§4.6 還原一筆（對不上 TXT 的則是移除這一筆），順序不限。</summary>
+    public (TxtPreviewBrowser Browser, string? Notice) Restore(EditedRow row) => Reloaded(ChapterSettings.Remove(_txtPath, row.Edit));
+
+    /// <summary>§4.6 全部還原：刪除章節設定檔，回到程式自動切分的結果。</summary>
+    public (TxtPreviewBrowser Browser, string? Notice) RestoreAll() => Reloaded(ChapterSettings.RemoveAll(_txtPath));
+
+    /// <summary>章節設定檔的狀態提示（§6.3）：讀不了而略過、層級調整對不上；沒有時為 null。</summary>
+    public string? Notice => _book.Edits.Unreadable ? "章節設定檔無法讀取，已略過"
+        : _book.Edits.LevelsUnmatched ? ChapterSettings.LevelsUnmatchedNotice
+        : null;
+
+    /// <summary>沒有章節的書（含全部刪除後）不提供改標題與刪除：長度分段的段不是章節（§1.4）。</summary>
+    public bool CanEdit => !_book.SplitByLength;
+
+    /// <summary>§4.5：只選一個章節時才能改標題（組名列、疑似標題、已編修的一筆都不是章節）。</summary>
+    public bool CanRename(IReadOnlyCollection<object> selected) => CanEdit && selected.Count == 1 && selected.Single() is TxtPreviewRow;
+
+    /// <summary>§4.5：選取的都是章節時才能刪除，可多選。</summary>
+    public bool CanDelete(IReadOnlyCollection<object> selected) =>
+        CanEdit && selected.Count > 0 && selected.All(item => item is TxtPreviewRow);
+
+    /// <summary>§4.5 刪除前的確認文字：依最下層、上層、多選而不同；刪除後不剩章節時再加一句。</summary>
+    public string DeleteConfirmation(IReadOnlyCollection<TxtPreviewRow> rows)
+    {
+        var text = rows.Count > 1 ? $"刪除這 {rows.Count:N0} 個章節？內容都會併入各自前一個章節，不會遺失文字。"
+            : rows.Single().IsUpper ? "刪除後，扉頁會消失，標題與它自己的內文併入前一個章節；底下的章節改歸前一個同層的章節（沒有時往上一層）。"
+            : "刪除後，這個章節的內容會併入前一個章節，標題那一行改當成內文。";
+        // 刪除上層章節不會連帶刪除底下的章節，所以選到全部章節才會不剩
+        return rows.Select(r => r.LineNumber).Distinct().Count() == _book.Chapters.Count
+            ? $"{text}刪除後這本書沒有章節，全書將改為每 {ChapterSplitter.SegmentLength:N0} 字分一段。"
+            : text;
+    }
+
+    private (TxtPreviewBrowser, string?) Reloaded(string? notice) => (Load(_txtPath, _shortThreshold), notice);
 
     public IReadOnlyList<PreviewGroup> Groups { get; }
 
@@ -84,11 +153,12 @@ public sealed class TxtPreviewBrowser
         PreviewFilter.TooShort => _issues.TooShort.Count,
         PreviewFilter.Duplicate => _issues.Duplicates.Count,
         PreviewFilter.Suspect => _book.Suspects.Count,
+        PreviewFilter.Edited => _book.Edits.AppliedAt.Count + _book.Edits.Unmatched.Count,
         _ => _book.Chapters.Count(c => !c.IsUpper),
     };
 
     /// <summary>以新的過短門檻重新標示（§4.2），不重新讀取 TXT。</summary>
-    public TxtPreviewBrowser WithThreshold(int shortThreshold) => new(_book, shortThreshold);
+    public TxtPreviewBrowser WithThreshold(int shortThreshold) => new(_txtPath, _book, shortThreshold);
 
     /// <summary>點「簡介」時的內容預覽：簡介頁全文。沒有簡介頁時為 null，左側不列「簡介」。</summary>
     public PreviewContent? Introduction => _book.Introduction.Count == 0 ? null
@@ -100,7 +170,8 @@ public sealed class TxtPreviewBrowser
     {
         var line = row.LineNumber!.Value;
         var paragraphs = _chapterAt[line].Paragraphs;
-        return new PreviewContent(row.Title, $"第 {line:N0} 行・{row.Detail}",
+        var original = _book.Edits.AppliedAt.TryGetValue(line, out var edit) ? $"・原標題：{edit.Original}" : "";
+        return new PreviewContent(row.Title, $"第 {line:N0} 行・{row.Detail}{original}",
             paragraphs.Count == 0 ? ["（沒有內文）"] : paragraphs.Take(ContentParagraphs).ToList());
     }
 
@@ -126,12 +197,16 @@ public sealed class TxtPreviewBrowser
 
     private PreviewListing ListAcrossBook(PreviewFilter filter, string search)
     {
-        var matches = filter == PreviewFilter.Suspect
-            ? _book.Suspects.Where(s => s.Text.Contains(search, StringComparison.OrdinalIgnoreCase))
-                .Select(s => ((object)s, s.LineNumber))
-            : _rows.Where(r => Passes(r, filter) && Matches(r, search)).Select(r => ((object)r, r.LineNumber!.Value));
+        var matches = filter switch
+        {
+            PreviewFilter.Suspect => _book.Suspects.Where(s => s.Text.Contains(search, StringComparison.OrdinalIgnoreCase))
+                .Select(s => ((object)s, s.LineNumber)),
+            PreviewFilter.Edited => _book.Edits.AppliedAt.OrderBy(e => e.Key).Select(e => new EditedRow(e.Value, e.Key))
+                .Where(e => Matches(e, search)).Select(e => ((object)e, e.Line!.Value)),
+            _ => _rows.Where(r => Passes(r, filter) && Matches(r, search)).Select(r => ((object)r, r.LineNumber!.Value)),
+        };
         var counts = new int[Groups.Count];
-        var items = new List<object>();
+        var items = filter == PreviewFilter.Edited ? UnmatchedEdits(search) : [];
         var starts = new Dictionary<int, int>();
         foreach (var (item, line) in matches)
         {
@@ -144,6 +219,13 @@ public sealed class TxtPreviewBrowser
         return new PreviewListing(items, counts) { Starts = starts };
     }
 
+    /// <summary>§4.6：對不上 TXT 的編修不屬於任何分組，夾在自己的組名列下，列在最上方。</summary>
+    private List<object> UnmatchedEdits(string search)
+    {
+        var unmatched = _book.Edits.Unmatched.Select(e => new EditedRow(e, Line: null)).Where(e => Matches(e, search)).ToList();
+        return unmatched.Count == 0 ? [] : [new PreviewGroupHeading("對不上 TXT，已略過", UnmatchedGroup), .. unmatched];
+    }
+
     /// <summary>多層的書中，組的第 1 層章節列本身就是組名，不再重複加組名列。</summary>
     private bool IsGroupChapter(object item, int group) =>
         item is TxtPreviewRow { IsUpper: true } row && row.LineNumber == Groups[group].FirstLine;
@@ -154,6 +236,9 @@ public sealed class TxtPreviewBrowser
         PreviewFilter.Duplicate => _issues.Duplicates.ContainsKey(row.LineNumber!.Value),
         _ => true,
     };
+
+    private static bool Matches(EditedRow row, string search) =>
+        row.Text.Contains(search, StringComparison.OrdinalIgnoreCase) || row.Change.Contains(search, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>§4.4：標題含搜尋文字；輸入數字時另外比對標題中的編號（各種單位與 Chapter N）。</summary>
     private bool Matches(TxtPreviewRow row, string search) =>

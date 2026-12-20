@@ -23,6 +23,9 @@ public sealed record ChapterEditOutcome(
     bool LevelsApplied = false, bool LevelsUnmatched = false)
 {
     public static readonly ChapterEditOutcome None = new(0, []);
+
+    /// <summary>套用得上的改標題與刪除，以標題在目前 TXT 中的行號為鍵（記錄裡的行號可能已過時）。</summary>
+    public IReadOnlyDictionary<int, ChapterEdit> AppliedAt { get; init; } = new Dictionary<int, ChapterEdit>();
 }
 
 /// <summary>

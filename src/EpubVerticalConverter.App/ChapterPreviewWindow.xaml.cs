@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using EpubVerticalConverter.Core.Pipeline;
 using EpubVerticalConverter.Core.Txt;
 
@@ -47,14 +49,33 @@ public partial class ChapterPreviewWindow : Window
             return;
         }
 
-        Summary.Text = _browser.Summary;
-        LevelText.Text = _browser.LevelText ?? "";
-        LevelText.Visibility = _browser.LevelText is null ? Visibility.Collapsed : Visibility.Visible;
         ThresholdBox.Text = _threshold.ToString(CultureInfo.InvariantCulture);
         Threshold.Visibility = Filters.Visibility = Body.Visibility = Visibility.Visible;
         // 開啟時預設選第一組，不是「簡介」
         _group = 0;
+        ShowBrowser(_browser, notice: null);
+    }
+
+    /// <summary>
+    /// 換上新的內容（開啟、編修或還原後由 TXT 重新計算）：摘要、層級、提示與編修按鈕都重設，篩選、搜尋與所選分組保留。
+    /// </summary>
+    private void ShowBrowser(TxtPreviewBrowser browser, string? notice)
+    {
+        _browser = browser;
+        Summary.Text = browser.Summary;
+        LevelText.Text = browser.LevelText ?? "";
+        LevelText.Visibility = browser.LevelText is null ? Visibility.Collapsed : Visibility.Visible;
+        ShowNotice(notice ?? browser.Notice);
+        // 分組可能變少或改為段（全部刪除後），簡介頁可能出現或消失
+        if (_group >= browser.Groups.Count || (_group == IntroductionItem && browser.Introduction is null))
+            _group = 0;
         Refresh();
+    }
+
+    private void ShowNotice(string? text)
+    {
+        EditNotice.Text = text ?? "";
+        EditNotice.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>依目前的篩選、搜尋與所選分組重新列出清單、分組與篩選鈕的數量。</summary>
@@ -74,9 +95,28 @@ public partial class ChapterPreviewWindow : Window
     {
         _listing = _browser!.List(_filter, SearchBox.Text, Math.Max(_group, 0));
         // 同一份 GridView：重新指定不會重設使用者拉過的欄寬
-        ChapterList.View = (ViewBase)FindResource(_filter == PreviewFilter.Suspect ? "SuspectColumns" : "ChapterColumns");
+        ChapterList.View = (ViewBase)FindResource(_filter switch
+        {
+            PreviewFilter.Suspect => "SuspectColumns",
+            PreviewFilter.Edited => "EditedColumns",
+            _ => "ChapterColumns",
+        });
         ShowList(_group != IntroductionItem || IsGrouped);
         ChapterList.ItemsSource = _listing.Items;
+        RefreshEditButtons();
+    }
+
+    private List<object> Selected => ChapterList.SelectedItems.Cast<object>().ToList();
+
+    /// <summary>§4.5、§4.6：沒有章節時不出現改標題與刪除；「全部還原」只在「已編修」下出現。</summary>
+    private void RefreshEditButtons()
+    {
+        var editing = _browser!.CanEdit && _filter != PreviewFilter.Edited;
+        RenameButton.Visibility = DeleteButton.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
+        RenameButton.IsEnabled = _browser.CanRename(Selected);
+        DeleteButton.IsEnabled = _browser.CanDelete(Selected);
+        RestoreAllButton.Visibility = _filter == PreviewFilter.Edited ? Visibility.Visible : Visibility.Collapsed;
+        RestoreAllButton.IsEnabled = _browser.CountOf(PreviewFilter.Edited) > 0;
     }
 
     private void RefreshFilterButtons()
@@ -85,6 +125,7 @@ public partial class ChapterPreviewWindow : Window
         {
             (FilterAll, PreviewFilter.All, "全部"), (FilterTooShort, PreviewFilter.TooShort, "過短"),
             (FilterDuplicate, PreviewFilter.Duplicate, "編號重複"), (FilterSuspect, PreviewFilter.Suspect, "疑似標題"),
+            (FilterEdited, PreviewFilter.Edited, "已編修"),
         })
         {
             var count = _browser!.CountOf(filter);
@@ -148,10 +189,11 @@ public partial class ChapterPreviewWindow : Window
 
     private void OnRowSelected(object s, SelectionChangedEventArgs e)
     {
+        RefreshEditButtons();
         var selected = ChapterList.SelectedItems;
         if (selected.Count > 1)
         {
-            ShowContent(new PreviewContent($"已選取 {selected.Count:N0} 個章節", "", []));
+            ShowContent(new PreviewContent($"已選取 {selected.OfType<TxtPreviewRow>().Count():N0} 個章節", "", []));
             return;
         }
         switch (ChapterList.SelectedItem)
@@ -161,6 +203,10 @@ public partial class ChapterPreviewWindow : Window
                 break;
             case SuspectedHeading suspect:
                 ShowContent(new PreviewContent(suspect.Text, $"第 {suspect.LineNumber:N0} 行・{suspect.Reason}", []));
+                break;
+            case EditedRow edited:
+                var change = edited.Change.Length > 0 ? $"為「{edited.Change}」" : "";
+                ShowContent(new PreviewContent(edited.Text, $"{edited.LineText}・{edited.ActionText}{change}", []));
                 break;
             default:
                 ShowContent(new PreviewContent("", "", []));
@@ -180,8 +226,85 @@ public partial class ChapterPreviewWindow : Window
         _filter = s == FilterTooShort ? PreviewFilter.TooShort
             : s == FilterDuplicate ? PreviewFilter.Duplicate
             : s == FilterSuspect ? PreviewFilter.Suspect
+            : s == FilterEdited ? PreviewFilter.Edited
             : PreviewFilter.All;
         Refresh();
+    }
+
+    /// <summary>只掛在清單上：焦點在搜尋框或門檻輸入框時，Delete 與 F2 只作用在輸入框本身（§4.5）。</summary>
+    private void OnListKeyDown(object s, KeyEventArgs e)
+    {
+        if (e.Key == Key.F2) OnRename(s, e);
+        else if (e.Key == Key.Delete) OnDelete(s, e);
+        else return;
+        e.Handled = true;
+    }
+
+    private async void OnRename(object s, RoutedEventArgs e)
+    {
+        if (!_browser!.CanRename(Selected)) return;
+        var row = (TxtPreviewRow)Selected[0];
+        var dialog = new RenameDialog(row.Title) { Owner = this };
+        // 在背景寫入前先取出：輸入框只能在 UI 執行緒讀
+        var newTitle = dialog.ShowDialog() == true ? dialog.NewTitle : row.Title;
+        if (newTitle == row.Title) return;
+        await EditAsync(browser => browser.Rename(row, newTitle), reselect: row.LineNumber);
+    }
+
+    private async void OnDelete(object s, RoutedEventArgs e)
+    {
+        if (!_browser!.CanDelete(Selected)) return;
+        var rows = Selected.Cast<TxtPreviewRow>().ToList();
+        if (MessageBox.Show(this, _browser.DeleteConfirmation(rows), "刪除章節", MessageBoxButton.OKCancel, MessageBoxImage.Question)
+            != MessageBoxResult.OK) return;
+        await EditAsync(browser => browser.Delete(rows));
+    }
+
+    private async void OnRestore(object s, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)s).DataContext is EditedRow row)
+            await EditAsync(browser => browser.Restore(row));
+    }
+
+    private async void OnRestoreAll(object s, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, "全部還原後，所有改標題、刪除與層級調整都會取消，回到程式自動切分的結果。", "全部還原",
+                MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        await EditAsync(browser => browser.RestoreAll());
+    }
+
+    /// <summary>
+    /// 在背景寫入章節設定檔並由 TXT 重新計算，再換上新內容。寫入失敗時顯示原因，編修不生效、畫面不變（§6.3）。
+    /// </summary>
+    private async Task EditAsync(Func<TxtPreviewBrowser, (TxtPreviewBrowser, string?)> edit, int? reselect = null)
+    {
+        var browser = _browser!;
+        IsEnabled = false;
+        try
+        {
+            var (edited, notice) = await Task.Run(() => edit(browser));
+            ShowBrowser(edited, notice);
+            // 改標題後選回同一章，內容預覽才看得到「已改名」與原標題
+            if (_listing!.Items.OfType<TxtPreviewRow>().FirstOrDefault(r => r.LineNumber == reselect) is { } row)
+            {
+                ChapterList.SelectedItem = row;
+                ChapterList.ScrollIntoView(row);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            ShowNotice(ex.Message);
+        }
+        catch (ArgumentException)
+        {
+            // 預覽開啟後 TXT 被改過，選到的行已不是章節標題（空白標題已由輸入框擋下）
+            ShowNotice("TXT 在預覽開啟後有變動，這次編修沒有生效；請關閉預覽後重新開啟。");
+        }
+        finally
+        {
+            IsEnabled = true;
+            ChapterList.Focus();
+        }
     }
 
     private void OnSearchChanged(object s, TextChangedEventArgs e) => Refresh();

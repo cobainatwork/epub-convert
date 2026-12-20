@@ -85,6 +85,36 @@
       <GridViewColumn Header="該行文字" Width="440" DisplayMemberBinding="{Binding Text}"/>
       <GridViewColumn Header="未採用原因" Width="300" DisplayMemberBinding="{Binding Reason}"/>
     </GridView>
+
+    <!-- 「已編修」篩選（§4.6）：組名寫在原標題欄；每筆一個「還原」（對不上的為「移除」） -->
+    <GridView x:Key="EditedColumns">
+      <GridViewColumn Header="動作" Width="70" DisplayMemberBinding="{Binding ActionText}"/>
+      <GridViewColumn Header="原標題" Width="260" DisplayMemberBinding="{Binding Text}"/>
+      <GridViewColumn Header="新標題" Width="220" DisplayMemberBinding="{Binding Change}"/>
+      <GridViewColumn Header="行號" Width="100" DisplayMemberBinding="{Binding LineText}"/>
+      <GridViewColumn Header="" Width="200">
+        <GridViewColumn.CellTemplate>
+          <DataTemplate>
+            <StackPanel Orientation="Horizontal">
+              <Button Content="{Binding RestoreText}" Height="26" Width="56"
+                      Click="OnRestore" AutomationProperties.Name="{Binding RestoreText}">
+                <Button.Style>
+                  <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                    <Style.Triggers>
+                      <!-- 組名列沒有按鈕 -->
+                      <DataTrigger Binding="{Binding RestoreText, FallbackValue=''}" Value="">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Button.Style>
+              </Button>
+              <TextBlock Text="{Binding Status}" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+            </StackPanel>
+          </DataTemplate>
+        </GridViewColumn.CellTemplate>
+      </GridViewColumn>
+    </GridView>
   </Window.Resources>
 
   <Grid Margin="20,16">
@@ -105,7 +135,11 @@
         </Border>
         <TextBlock Text="字" VerticalAlignment="Center"/>
       </StackPanel>
-      <TextBlock x:Name="Summary" Text="讀取中…" TextWrapping="Wrap" FontSize="15" VerticalAlignment="Center"/>
+      <StackPanel VerticalAlignment="Center">
+        <TextBlock x:Name="Summary" Text="讀取中…" TextWrapping="Wrap" FontSize="15"/>
+        <!-- 章節設定檔的提示與寫入失敗（§6.3） -->
+        <TextBlock x:Name="EditNotice" TextWrapping="Wrap" Foreground="{StaticResource Accent}" Margin="0,4,0,0" Visibility="Collapsed"/>
+      </StackPanel>
     </DockPanel>
 
     <DockPanel x:Name="Filters" Grid.Row="1" Margin="0,12,0,0" Visibility="Collapsed">
@@ -116,6 +150,7 @@
         <RadioButton x:Name="FilterTooShort" Style="{StaticResource FilterButton}" Checked="OnFilterChecked"/>
         <RadioButton x:Name="FilterDuplicate" Style="{StaticResource FilterButton}" Checked="OnFilterChecked"/>
         <RadioButton x:Name="FilterSuspect" Style="{StaticResource FilterButton}" Checked="OnFilterChecked"/>
+        <RadioButton x:Name="FilterEdited" Style="{StaticResource FilterButton}" Checked="OnFilterChecked"/>
       </StackPanel>
     </DockPanel>
 
@@ -155,7 +190,7 @@
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="2*" MinHeight="120"/>
           <RowDefinition Height="6"/>
-          <RowDefinition Height="*" MinHeight="100"/>
+          <RowDefinition Height="*" MinHeight="140"/>  <!-- 含編修按鈕列 -->
         </Grid.RowDefinitions>
 
         <DockPanel Margin="0,0,0,8">
@@ -167,7 +202,7 @@
         <ListView x:Name="ChapterList" Grid.Row="1" AutomationProperties.Name="章節"
                   View="{StaticResource ChapterColumns}" ItemContainerStyle="{StaticResource ListRow}"
                   VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                  SelectionMode="Extended" SelectionChanged="OnRowSelected"/>
+                  SelectionMode="Extended" SelectionChanged="OnRowSelected" KeyDown="OnListKeyDown"/>
         <TextBlock x:Name="IntroductionNote" Grid.Row="1" Text="簡介頁不是章節，內容見下方"
                    Foreground="{StaticResource InkSoft}" Margin="12" Visibility="Collapsed"/>
 
@@ -175,6 +210,12 @@
 
         <Border Grid.Row="3" Background="{StaticResource Surface}" BorderBrush="{StaticResource Hairline}" BorderThickness="1" Padding="12,8">
           <DockPanel>
+            <!-- 編修（§4.5）：沒有章節時不出現；「全部還原」只在「已編修」篩選下出現（§4.6） -->
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+              <Button x:Name="RenameButton" Content="改標題 F2" Style="{StaticResource SecondaryButton}" Height="30" Width="104" Click="OnRename"/>
+              <Button x:Name="DeleteButton" Content="刪除章節 Delete" Style="{StaticResource SecondaryButton}" Height="30" Width="136" Margin="8,0,0,0" Click="OnDelete"/>
+              <Button x:Name="RestoreAllButton" Content="全部還原" Style="{StaticResource SecondaryButton}" Height="30" Width="104" Margin="8,0,0,0" Click="OnRestoreAll"/>
+            </StackPanel>
             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
               <TextBlock x:Name="ContentTitle" FontWeight="Bold"/>
               <TextBlock x:Name="ContentInfo" Foreground="{StaticResource InkSoft}" Margin="16,0,0,0"/>
