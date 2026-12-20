@@ -23,12 +23,12 @@ public class TxtPipelineTests
         return path;
     }
 
-    private static (ZipArchive zip, List<string> log) Convert(ConversionOptions opts)
+    private static (ZipArchive zip, List<string> log) Convert(ConversionOptions opts, string text = Book, string name = "小說.TXT")
     {
         var dir = Directory.CreateTempSubdirectory().FullName;
         var outEpub = Path.Combine(dir, "out.epub");
         var log = new List<string>();
-        new ConversionPipeline(TestEnv.Tools()).Run(WriteTxt(dir), outEpub, opts, new SyncProgress(log.Add));
+        new ConversionPipeline(TestEnv.Tools()).Run(WriteTxt(dir, text, name), outEpub, opts, new SyncProgress(log.Add));
         return (ZipFile.OpenRead(outEpub), log);
     }
 
@@ -66,13 +66,13 @@ public class TxtPipelineTests
 
         var opfEntry = zip.Entries.Single(e => e.FullName.EndsWith(".opf")).FullName;
         var documents = ChaptersInSpineOrder(zip, opfEntry);
-        Assert.Equal(3, documents.Count);   // 開頭文字一頁、兩章各一頁
-        Assert.Equal(["第1章 起", "第二章 承"], documents.Skip(1).Select(d => d.Descendants(Xhtml + "h2").Single().Value));
+        Assert.Equal(4, documents.Count);   // 書名頁、開頭文字一頁、兩章各一頁
+        Assert.Equal(["第1章 起", "第二章 承"], documents.Skip(2).Select(d => d.Descendants(Xhtml + "h2").Single().Value));
 
-        var first = documents[1];
+        var first = documents[2];
         Assert.Equal(["他說<b>&amp;</b>。"], first.Descendants(Xhtml + "p").Select(p => p.Value));
         Assert.DoesNotContain(first.Descendants(), e => e.Name.LocalName == "b");
-        Assert.Contains(documents[2].Descendants(Xhtml + "span"), s => (string?)s.Attribute("class") == "tcy" && s.Value == "2024");
+        Assert.Contains(documents[3].Descendants(Xhtml + "span"), s => (string?)s.Attribute("class") == "tcy" && s.Value == "2024");
 
         // 基礎樣式表先於直排樣式載入
         var links = first.Descendants(Xhtml + "link").Select(l => (string)l.Attribute("href")!).ToList();
@@ -98,13 +98,54 @@ public class TxtPipelineTests
     }
 
     [Fact]
+    public void Book_opens_with_a_title_page_then_the_introduction_and_title_and_author_are_converted()
+    {
+        var (zip, _) = Convert(new ConversionOptions { OutputEpub = true, OutputMobi = false },
+            "《超神机械师》\n作者：齐佩甲\n本书由某网站整理\n第一章 起\n内文",
+            "《超神机械师》（校对版全本）作者：齐佩甲.txt");
+        using var _z = zip;
+
+        var opfEntry = zip.Entries.Single(e => e.FullName.EndsWith(".opf")).FullName;
+        var opf = Xml(zip, opfEntry);
+        XNamespace dc = "http://purl.org/dc/elements/1.1/";
+        Assert.Equal("超神機械師", opf.Descendants(dc + "title").Single().Value);
+        Assert.Equal("齊佩甲", opf.Descendants(dc + "creator").Single().Value);
+
+        var documents = ChaptersInSpineOrder(zip, opfEntry);
+        var titlePage = documents[0].Descendants(Xhtml + "body").Single();
+        Assert.Equal(["超神機械師", "齊佩甲"], titlePage.Descendants().Where(e => !e.HasElements).Select(e => e.Value));
+        Assert.Equal("titlepage", (string?)titlePage.Attribute("class"));   // 基礎樣式表靠它讓書名頁不縮排
+        Assert.Equal(["本書由某網站整理"], documents[1].Descendants(Xhtml + "p").Select(p => p.Value));
+        Assert.Equal(["簡介", "第一章 起"], documents.Skip(1).Select(d => d.Descendants(Xhtml + "h2").Single().Value));
+
+        // 書名頁不在目錄裡，目錄第一項是簡介
+        var ncx = Xml(zip, zip.Entries.Single(e => e.FullName.EndsWith(".ncx")).FullName);
+        Assert.Equal(["簡介", "第一章 起"], ncx.Descendants(Ncx + "navLabel").Select(l => l.Element(Ncx + "text")!.Value));
+    }
+
+    [Fact]
+    public void Without_an_author_the_book_has_no_creator_and_the_title_page_shows_only_the_title()
+    {
+        var (zip, _) = Convert(new ConversionOptions { OutputEpub = true, OutputMobi = false }, "第一章 起\n內文", "書.txt");
+        using var _z = zip;
+
+        var opfEntry = zip.Entries.Single(e => e.FullName.EndsWith(".opf")).FullName;
+        Assert.DoesNotContain(Xml(zip, opfEntry).Descendants(), e => e.Name.LocalName == "creator");
+        var documents = ChaptersInSpineOrder(zip, opfEntry);
+        Assert.Equal(2, documents.Count);   // 書名頁、第一章；沒有開頭文字就沒有簡介頁
+        var titlePage = documents[0].Descendants(Xhtml + "body").Single();
+        Assert.Equal("書", titlePage.Element(Xhtml + "h1")!.Value);
+        Assert.Empty(titlePage.Descendants(Xhtml + "p"));
+    }
+
+    [Fact]
     public void Txt_and_epub_convert_side_by_side_in_one_batch_and_a_failing_txt_does_not_stop_the_others()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;
         var txt = WriteTxt(dir);
         var epub = MinimalEpub.Create(dir);
         var broken = Path.Combine(dir, "壞檔.txt");
-        File.WriteAllBytes(broken, [0xB5, 0xDA, 0xD2, 0xBB, 0xD5, 0xC2]);   // GB18030，這張票還不支援
+        File.WriteAllBytes(broken, [0x00, 0x01, 0x02, 0x03, 0xFF, 0xFE, 0x00]);   // 二進位資料，判斷不出編碼
         var log = Path.Combine(dir, "batch.log");
 
         var results = new BatchConverter(TestEnv.Tools()).Run(

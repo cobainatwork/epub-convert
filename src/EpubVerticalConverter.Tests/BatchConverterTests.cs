@@ -193,7 +193,7 @@ public class BatchConverterTests
     {
         var dir = Directory.CreateTempSubdirectory().FullName;
         var broken = Path.Combine(dir, "sample.txt");
-        File.WriteAllBytes(broken, [0xB5, 0xDA]);   // 不是 UTF-8，轉換失敗
+        File.WriteAllBytes(broken, [0x00, 0x01, 0x02, 0x03]);   // 判斷不出編碼，轉換失敗
 
         var results = new BatchConverter(TestEnv.Tools()).Run(
             [broken, MinimalEpub.Create(dir)], new ConversionOptions { OutputEpub = true, OutputMobi = false }, NoProgress);
