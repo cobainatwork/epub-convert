@@ -14,7 +14,7 @@ public class TxtBookInfoTests
 
     [Theory]
     [InlineData("《超神机械师》（校对版全本）作者：齐佩甲.txt", "超神机械师", "齐佩甲")]
-    [InlineData("《書》作者:某人(精校).txt", "書", "某人")]
+    [InlineData("《書》作者：某人(精校).txt", "書", "某人")]   // Windows 檔名不能有半形冒號，半形冒號由作者行的測試涵蓋
     [InlineData("作者：甲【完結】乙.txt", "作者：甲【完結】乙", "甲")]
     [InlineData("作者：丙[全本].txt", "作者：丙[全本]", "丙")]
     [InlineData("沒有書名號.txt", "沒有書名號", "")]
