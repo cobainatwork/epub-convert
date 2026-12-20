@@ -29,7 +29,15 @@ internal static class TxtEpubWriter
         .cover img { max-width: 100%; max-height: 100%; }
         """;
 
-    private sealed record Section(string FileName, string Title, IReadOnlyList<string> Paragraphs);
+    /// <param name="Number">閱讀順序，從 1 起算；也是檔名、manifest id 與 NCX playOrder 的編號。</param>
+    /// <param name="IsVolume">卷扉頁：卷名用 h1，目錄中其後的章掛在它底下。</param>
+    private sealed record Section(int Number, string Title, IReadOnlyList<string> Paragraphs, bool IsVolume)
+    {
+        public string FileName => $"c{Number:D4}.xhtml";
+    }
+
+    /// <summary>目錄的一個第一層項目：卷帶著其下的章，其餘（簡介、第一卷之前的章、沒有卷的書）沒有子項目。</summary>
+    private sealed record TocEntry(Section Section, List<Section> Children);
 
     /// <param name="cover">有封面圖時，書的第一頁是封面頁而不是書名頁（規格 §5.1）。</param>
     public static void WriteTo(string workDir, TxtBook book, TxtCover? cover)
@@ -51,20 +59,37 @@ internal static class TxtEpubWriter
         }
         foreach (var section in sections)
             ChapterDocument(section).Save(Path.Combine(opfDir, section.FileName));
-        NavDocument(book.Title, sections).Save(Path.Combine(opfDir, NavFileName));
-        NcxDocument(book.Title, identifier, sections).Save(Path.Combine(opfDir, NcxFileName));
+        var toc = TableOfContents(sections);
+        NavDocument(book.Title, toc).Save(Path.Combine(opfDir, NavFileName));
+        NcxDocument(book.Title, identifier, toc).Save(Path.Combine(opfDir, NcxFileName));
         PackageDocument(book, cover, identifier, sections).Save(Path.Combine(opfDir, "content.opf"));
     }
 
     /// <summary>簡介頁（有開頭文字時）接著每卷、每章或每段一頁，也是目錄的項目。不丟掉任何文字。</summary>
     private static List<Section> SectionsOf(TxtBook book)
     {
-        // shortcut: 卷與章同在一層目錄、卷頁也用 h2；兩層目錄與卷扉頁（#8）接手後取代
-        var parts = new List<(string Title, IReadOnlyList<string> Paragraphs)>();
+        var parts = new List<(string Title, IReadOnlyList<string> Paragraphs, bool IsVolume)>();
         if (book.Preface.Count > 0)
-            parts.Add(("簡介", book.Preface));
-        parts.AddRange(book.Chapters.Select(c => (c.Title, c.Paragraphs)));
-        return parts.Select((p, i) => new Section($"c{i + 1:D4}.xhtml", p.Title, p.Paragraphs)).ToList();
+            parts.Add(("簡介", book.Preface, false));
+        parts.AddRange(book.Chapters.Select(c => (c.Title, c.Paragraphs, c.IsVolume)));
+        return parts.Select((p, i) => new Section(i + 1, p.Title, p.Paragraphs, p.IsVolume)).ToList();
+    }
+
+    /// <summary>目錄層級（規格 §4.4）：卷之後的章都屬於最近的那一卷，第一卷之前的放第一層。</summary>
+    private static List<TocEntry> TableOfContents(List<Section> sections)
+    {
+        var entries = new List<TocEntry>();
+        TocEntry? volume = null;
+        foreach (var section in sections)
+        {
+            if (section.IsVolume)
+                entries.Add(volume = new TocEntry(section, []));
+            else if (volume is not null)
+                volume.Children.Add(section);
+            else
+                entries.Add(new TocEntry(section, []));
+        }
+        return entries;
     }
 
     private static void WriteContainer(string workDir)
@@ -110,28 +135,37 @@ internal static class TxtEpubWriter
         XhtmlDocument(
             HeadWithBaseCss(section.Title),
             new XElement(Xhtml + "body",
-                new XElement(Xhtml + "h2", section.Title),
+                new XElement(Xhtml + (section.IsVolume ? "h1" : "h2"), section.Title),
                 section.Paragraphs.Select(p => new XElement(Xhtml + "p", p))));
 
-    private static XDocument NavDocument(string bookTitle, List<Section> sections) =>
+    private static XDocument NavDocument(string bookTitle, List<TocEntry> toc) =>
         XhtmlDocument(
             new XElement(Xhtml + "head", new XElement(Xhtml + "title", bookTitle)),
             new XElement(Xhtml + "body",
                 new XElement(Xhtml + "nav", new XAttribute(Ops + "type", "toc"),
-                    new XElement(Xhtml + "ol",
-                        sections.Select(s => new XElement(Xhtml + "li",
-                            new XElement(Xhtml + "a", new XAttribute("href", s.FileName), s.Title)))))));
+                    new XElement(Xhtml + "ol", toc.Select(e => NavItem(e.Section, e.Children))))));
 
-    private static XDocument NcxDocument(string bookTitle, string identifier, List<Section> sections) =>
+    private static XElement NavItem(Section section, List<Section> children) =>
+        new(Xhtml + "li",
+            new XElement(Xhtml + "a", new XAttribute("href", section.FileName), section.Title),
+            // nav 規定 ol 不可為空，沒有子項目就不寫
+            children.Count == 0 ? null : new XElement(Xhtml + "ol", children.Select(c => NavItem(c, []))));
+
+    // 巢狀 navPoint 依文件順序就是閱讀順序，playOrder 沿用 Section.Number 即連號
+    private static XDocument NcxDocument(string bookTitle, string identifier, List<TocEntry> toc) =>
         new(new XElement(Ncx + "ncx", new XAttribute("version", "2005-1"),
             new XElement(Ncx + "head",
                 new XElement(Ncx + "meta", new XAttribute("name", "dtb:uid"), new XAttribute("content", identifier))),
             new XElement(Ncx + "docTitle", new XElement(Ncx + "text", bookTitle)),
             new XElement(Ncx + "navMap",
-                sections.Select((s, i) => new XElement(Ncx + "navPoint",
-                    new XAttribute("id", $"n{i + 1}"), new XAttribute("playOrder", i + 1),
-                    new XElement(Ncx + "navLabel", new XElement(Ncx + "text", s.Title)),
-                    new XElement(Ncx + "content", new XAttribute("src", s.FileName)))))));
+                toc.Select(e => NavPoint(e.Section, e.Children)))));
+
+    private static XElement NavPoint(Section section, List<Section> children) =>
+        new(Ncx + "navPoint",
+            new XAttribute("id", $"n{section.Number}"), new XAttribute("playOrder", section.Number),
+            new XElement(Ncx + "navLabel", new XElement(Ncx + "text", section.Title)),
+            new XElement(Ncx + "content", new XAttribute("src", section.FileName)),
+            children.Select(c => NavPoint(c, [])));
 
     private static XDocument PackageDocument(TxtBook book, TxtCover? cover, string identifier, List<Section> sections)
     {
@@ -158,12 +192,12 @@ internal static class TxtEpubWriter
                         ManifestItem(CoverImageId, cover.FileName, cover.MediaType, properties: "cover-image"),
                         ManifestItem(CoverPageId, CoverPageFileName, "application/xhtml+xml"),
                     },
-                sections.Select((s, i) => ManifestItem($"c{i + 1}", s.FileName, "application/xhtml+xml"))),
+                sections.Select(s => ManifestItem($"c{s.Number}", s.FileName, "application/xhtml+xml"))),
             // nav 不放進 spine：它是目錄，不是內文，否則會被當成內文再處理一次。
             // spine 第一頁是書名頁，有封面圖時改為封面頁，其餘順序不變（規格 §5.1）
             new XElement(Opf + "spine", new XAttribute("toc", "ncx"),
                 new XElement(Opf + "itemref", new XAttribute("idref", firstPageId)),
-                sections.Select((_, i) => new XElement(Opf + "itemref", new XAttribute("idref", $"c{i + 1}")))),
+                sections.Select(s => new XElement(Opf + "itemref", new XAttribute("idref", $"c{s.Number}")))),
             // 三處宣告封面且 spine 只有一頁封面頁，Kindle 才不會出現兩張封面或沒有縮圖（規格 §7.2）
             cover is null ? null : new XElement(Opf + "guide",
                 new XElement(Opf + "reference",
