@@ -8,16 +8,30 @@ namespace EpubVerticalConverter.Core.Txt;
 public sealed record TxtPreviewRow(string Title, int? LineNumber, string Detail, bool IsUpper, int Depth, string Problem = "");
 
 /// <summary>
-/// 章節預覽（規格 §2.3）：與轉換共用 <see cref="TxtBook.Load"/> 的切分結果，標題照 TXT 原文、不套轉換規則。
+/// 章節預覽（規格 §2.3）：與轉換共用 <see cref="TxtBook.Load"/> 的切分結果（已套用章節設定檔），標題照 TXT 原文或新標題、不套轉換規則。
+/// <see cref="Edits"/> 是章節設定檔的套用結果（對不上的編修、設定檔讀不了）。
 /// </summary>
 public sealed record TxtPreview(string Summary, IReadOnlyList<TxtPreviewRow> Rows, IReadOnlyList<SuspectedHeading> Suspects)
 {
+    public ChapterEditOutcome Edits { get; init; } = ChapterEditOutcome.None;
+
+    /// <summary>層級調整用的單位、數量與目前層級，見 <see cref="TxtBook.Units"/>。</summary>
+    public IReadOnlyList<ChapterUnit> Units { get; init; } = [];
+
+    /// <summary>見 <see cref="TxtBook.CanAdjustLevels"/>。</summary>
+    public bool CanAdjustLevels { get; init; }
+
     /// <exception cref="InvalidDataException">與轉換時相同：編碼不支援、沒有文字，或超過上限。</exception>
     /// <param name="shortThreshold">過短門檻，見 <see cref="ChapterIssues.Of"/>。</param>
     public static TxtPreview Load(string txtPath, int shortThreshold) => Of(TxtBook.Load(txtPath), shortThreshold);
 
     internal static TxtPreview Of(TxtBook book, int shortThreshold) =>
-        new(book.PreviewSummary(), RowsOf(book, ChapterIssues.Of(book, shortThreshold)), book.Suspects);
+        new(book.PreviewSummary(), RowsOf(book, ChapterIssues.Of(book, shortThreshold)), book.Suspects)
+        {
+            Edits = book.Edits,
+            Units = book.Units,
+            CanAdjustLevels = book.CanAdjustLevels,
+        };
 
     /// <summary>「預覽章節」按鈕可按：佇列中恰好選取一個 TXT，且沒有轉換進行中。</summary>
     public static bool CanOpen(IReadOnlyCollection<string> selectedPaths, bool converting) =>

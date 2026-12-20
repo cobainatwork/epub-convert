@@ -31,6 +31,17 @@ public sealed record TxtBook(
     string Title, string Author, IReadOnlyList<string> Introduction, IReadOnlyList<TxtChapter> Chapters,
     IReadOnlyList<SuspectedHeading> Suspects, bool SplitByLength)
 {
+    /// <summary>章節設定檔的套用結果。</summary>
+    public ChapterEditOutcome Edits { get; init; } = ChapterEditOutcome.None;
+
+    /// <summary>偵測到的單位、數量與目前層級（層級調整用，章節編修規格 §5.3）。</summary>
+    public IReadOnlyList<ChapterUnit> Units { get; init; } = [];
+
+    /// <summary>
+    /// 單位不到 2 個（只有一個單位、只有具名式標題）時沒有可調的組合（§4.2）；沒有章節（含全部刪除後）時不提供（§1.4）。
+    /// </summary>
+    public bool CanAdjustLevels => !SplitByLength && Units.Count >= 2;
+
     private const long MaxFileBytes = 200L * 1024 * 1024;
     // 每卷、每章、每段一個檔案；EPUB 處理上限是 10,000 個檔案，留空間給目錄、樣式、字型等
     private const int MaxChapters = 9_000;
@@ -45,9 +56,10 @@ public sealed record TxtBook(
         if (new FileInfo(txtPath).Length > MaxFileBytes)
             throw new InvalidDataException("TXT 檔案超過 200 MB，不予處理。");
 
-        // 章節切分要看縮排與空行，所以交給它的是未去空白、含空行的原始行
-        var lines = ReadLines(txtPath).Select(WithoutXmlDisallowedChars).ToList();
-        var (introduction, chapters, suspects, splitByLength) = ChapterSplitter.Split(lines);
+        // 結果永遠由「TXT → 切分 → 套用編修」重新計算（章節編修規格 §8），預覽與轉換都走這裡
+        var settings = ChapterSettings.Read(txtPath);
+        var split = ChapterSplitter.Split(ReadLines(txtPath), settings.Edits, settings.Levels);
+        var (introduction, chapters, suspects, splitByLength) = split;
 
         if (introduction.Count == 0 && chapters.Count == 0)
             throw new InvalidDataException("TXT 檔案沒有文字（空檔或只有空白）。");
@@ -55,7 +67,12 @@ public sealed record TxtBook(
             throw new InvalidDataException($"偵測到 {chapters.Count:N0} 個章節或段，超過上限 {MaxChapters:N0} 個，不予處理。");
         // 沒有章節標題（改為長度分段）時 introduction 是空的，整本都是正文，不從中找書名行與作者行
         var (title, author, introductionPage) = TxtBookInfo.Of(txtPath, introduction);
-        return new TxtBook(title, author, introductionPage, chapters, suspects, splitByLength);
+        introductionPage.AddRange(split.DeletedBeforeFirst);
+        return new TxtBook(title, author, introductionPage, chapters, suspects, splitByLength)
+        {
+            Edits = split.Edits with { Unreadable = settings.Unreadable },
+            Units = split.Units,
+        };
     }
 
     /// <summary>記錄區的章節切分摘要（章節編修規格 §5.4）：帶出問題數，沒有問題時不寫括號。</summary>
@@ -68,15 +85,35 @@ public sealed record TxtBook(
         if (issues.Duplicates.Count > 0) counts.Add($"編號重複 {issues.Duplicates.Count:N0} 章");
         if (Suspects.Count > 0) counts.Add($"疑似標題 {Suspects.Count:N0} 行");
         var split = SplitByLength
-            ? $"沒有找到章節標題，改為每 {ChapterSplitter.SegmentLength:N0} 字分一段"
+            ? $"{NoChaptersReason}，改為每 {ChapterSplitter.SegmentLength:N0} 字分一段"
             : $"偵測到 {ChapterCounts()}";
         return counts.Count > 0 ? $"{split}（{string.Join("、", counts)}，可用『預覽章節』查看）" : split;
     }
 
+    /// <summary>
+    /// 記錄區另起的章節設定檔套用結果（章節編修規格 §5.4）；沒有設定檔時沒有。
+    /// 層級調整算一筆，寫「（含層級調整）」；單位組合變動時另起一行提示已改用自動判斷。
+    /// </summary>
+    public IEnumerable<string> EditSummary()
+    {
+        if (Edits.Unreadable)
+        {
+            yield return "章節設定檔無法讀取，已略過";
+            yield break;
+        }
+        if (Edits.LevelsUnmatched) yield return ChapterSettings.LevelsUnmatchedNotice;
+        var applied = Edits.Applied + (Edits.LevelsApplied ? 1 : 0);
+        if (applied == 0 && Edits.Unmatched.Count == 0) yield break;
+        var summary = $"套用章節編修 {applied:N0} 筆{(Edits.LevelsApplied ? "（含層級調整）" : "")}";
+        yield return Edits.Unmatched.Count == 0 ? summary : $"{summary}，{Edits.Unmatched.Count:N0} 筆對不上 TXT，已略過";
+    }
+
     /// <summary>章節預覽的摘要（章節編修規格 §4.2）；疑似標題的行數在篩選鈕上。</summary>
     public string PreviewSummary() => SplitByLength
-        ? $"沒有找到章節標題，將每 {ChapterSplitter.SegmentLength:N0} 字分一段，共 {Chapters.Count:N0} 段"
+        ? $"{NoChaptersReason}，將每 {ChapterSplitter.SegmentLength:N0} 字分一段，共 {Chapters.Count:N0} 段"
         : $"偵測到 {ChapterCounts()}";
+
+    private string NoChaptersReason => Edits.NoChaptersLeft ?"章節編修後沒有章節" : "沒有找到章節標題";
 
     /// <summary>
     /// 章節編修規格 §4.2：依層級由上而下列出各層的數量，以該層最常見的單位命名（例如「3 部、14 卷、1,463 章」）。
@@ -107,14 +144,17 @@ public sealed record TxtBook(
         return kept.ToString();
     }
 
-    /// <summary>自動判斷編碼後逐行讀出。CRLF、CR、LF 都算換行。</summary>
+    /// <summary>
+    /// 自動判斷編碼後逐行讀出，已刪掉 XML 不允許的字元。CRLF、CR、LF 都算換行。
+    /// 章節切分要看縮排與空行，所以是未去空白、含空行的原始行。
+    /// </summary>
     /// <exception cref="InvalidDataException">無法判斷文字編碼：寧可失敗，也不產出亂碼書。</exception>
-    private static List<string> ReadLines(string txtPath)
+    internal static List<string> ReadLines(string txtPath)
     {
         using var reader = new StringReader(TxtEncoding.Decode(File.ReadAllBytes(txtPath)));
         var lines = new List<string>();
         while (reader.ReadLine() is { } line)
-            lines.Add(line);
+            lines.Add(WithoutXmlDisallowedChars(line));
         return lines;
     }
 }

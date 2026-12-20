@@ -89,6 +89,7 @@ public sealed class ConversionPipeline
         progress.Report("讀取 TXT…");
         var book = TxtBook.Load(input);
         progress.Report(book.SplitSummary(shortChapterThreshold));
+        foreach (var line in book.EditSummary()) progress.Report(line);
         var cover = TxtCover.Find(input, progress);
         return EpubPackage.Create(workDir => TxtEpubWriter.WriteTo(workDir, book, cover));
     }
