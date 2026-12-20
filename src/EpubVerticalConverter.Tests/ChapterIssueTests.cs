@@ -196,6 +196,10 @@ public class ChapterIssueTests : IDisposable
             + "\n　　第九回又是誰\n");
         Assert.Equal("偵測到 2 卷、5 章（過短 1 章、編號重複 2 章、疑似標題 1 行，可用『預覽章節』查看）", twoLevels.SplitSummary(10));
 
+        var threeLevels = Load(Book("第一部 天", "第一卷 起", "第一章 a:50", "第二章 b:2", "第二卷 承", "第一章 c:50",
+            "第二部 地", "第三卷 轉", "第一章 d:50", "第四卷 合", "第一章 e:50", "第二章 f:50"));
+        Assert.Equal("偵測到 2 部、4 卷、6 章（過短 1 章，可用『預覽章節』查看）", threeLevels.SplitSummary(10));
+
         var oneLevel = Load(Book("第一章 a:50", "第二章 b:2", "第三章 c:50"));
         Assert.Equal("偵測到 3 章（過短 1 章，可用『預覽章節』查看）", oneLevel.SplitSummary(10));
         Assert.Equal("偵測到 3 章", oneLevel.SplitSummary(0));

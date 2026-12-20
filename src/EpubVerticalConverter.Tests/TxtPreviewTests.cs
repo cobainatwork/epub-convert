@@ -78,6 +78,28 @@ public class TxtPreviewTests : IDisposable
     }
 
     [Fact]
+    public void In_two_levels_volumes_are_never_too_short_but_can_repeat_a_number()
+    {
+        var volumes = new[] { 1, 2, 3, 2, 3, 4 };
+        var preview = TxtPreview.Load(WriteTxt(string.Concat(volumes.Select((n, i) =>
+            $"\n第{n}卷 卷{i}\n\n第1章 a{i}\n內文\n\n第2章 b{i}\n內文長長長長\n"))), 5);
+        string ProblemOf(string title) => preview.Rows.Single(r => r.Title == title).Problem;
+
+        Assert.Equal("", ProblemOf("第1卷 卷0"));
+        Assert.Equal("編號重複（與第 26 行相同）", ProblemOf("第2卷 卷1"));
+        Assert.Equal("過短", ProblemOf("第1章 a0"));
+        Assert.Equal("", ProblemOf("第2章 b0"));
+    }
+
+    [Fact]
+    public void Segments_of_a_book_without_chapters_have_no_problems()
+    {
+        var preview = TxtPreview.Load(WriteTxt("短短一段。\n"), 500);
+
+        Assert.All(preview.Rows, row => Assert.Equal("", row.Problem));
+    }
+
+    [Fact]
     public void More_than_three_repeats_list_the_first_two_others_and_how_many_in_all()
     {
         var preview = TxtPreview.Load(WriteTxt(NumberedBook(1, 2, 3, 4, 2, 3, 4, 2, 3, 4, 2, 3, 4, 5)), 0);
