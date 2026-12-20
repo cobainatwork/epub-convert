@@ -46,7 +46,7 @@ public sealed class TxtPreviewBrowser
     private const int ContentParagraphs = 30;
     private readonly TxtBook _book;
     private readonly ChapterIssues _issues;
-    // 簡介不在清單中，在左側另列（§4.3）
+    // 簡介不在清單中，在左側另列（§4.3）；所以每一列都有行號，下面的 LineNumber! 不會是 null
     private readonly List<TxtPreviewRow> _rows;
     private readonly Dictionary<int, TxtChapter> _chapterAt;
 

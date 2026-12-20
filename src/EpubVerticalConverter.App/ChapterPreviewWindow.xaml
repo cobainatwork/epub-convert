@@ -47,8 +47,8 @@
       </Style.Triggers>
     </Style>
 
-    <GridView x:Key="ChapterColumns" x:Shared="False">
-      <GridViewColumn Header="標題" Width="420">
+    <GridView x:Key="ChapterColumns">
+      <GridViewColumn Header="標題" Width="380">
         <GridViewColumn.CellTemplate>
           <DataTemplate>
             <StackPanel Orientation="Horizontal" Margin="{Binding Depth, Converter={StaticResource Indent}}">
@@ -76,11 +76,11 @@
           </DataTemplate>
         </GridViewColumn.CellTemplate>
       </GridViewColumn>
-      <GridViewColumn Header="問題" Width="240" DisplayMemberBinding="{Binding Problem}"/>
+      <GridViewColumn Header="問題" Width="300" DisplayMemberBinding="{Binding Problem}"/>
     </GridView>
 
     <!-- 「疑似標題」篩選：只能檢視 -->
-    <GridView x:Key="SuspectColumns" x:Shared="False">
+    <GridView x:Key="SuspectColumns">
       <GridViewColumn Header="行號" Width="80" DisplayMemberBinding="{Binding LineNumber, StringFormat=N0}"/>
       <GridViewColumn Header="該行文字" Width="440" DisplayMemberBinding="{Binding Text}"/>
       <GridViewColumn Header="未採用原因" Width="300" DisplayMemberBinding="{Binding Reason}"/>
@@ -98,8 +98,11 @@
       <StackPanel x:Name="Threshold" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
         <TextBlock x:Name="LevelText" VerticalAlignment="Center" Margin="0,0,24,0"/>
         <TextBlock Text="過短：少於" VerticalAlignment="Center"/>
-        <TextBox x:Name="ThresholdBox" Width="72" Margin="6,0" Padding="4,2" TextAlignment="Right"
-                 AutomationProperties.Name="過短門檻（字）" TextChanged="OnThresholdChanged" LostFocus="OnThresholdLostFocus"/>
+        <!-- 框線畫在外層：TextBox 內建樣式在取得焦點時會蓋掉自己的框線色，輸入中就看不到紅框 -->
+        <Border x:Name="ThresholdFrame" Margin="6,0" BorderThickness="1" BorderBrush="{StaticResource BoxBorder}">
+          <TextBox x:Name="ThresholdBox" Width="72" Padding="4,2" BorderThickness="0" TextAlignment="Right"
+                   AutomationProperties.Name="過短門檻（字）" TextChanged="OnThresholdChanged" LostFocus="OnThresholdLostFocus"/>
+        </Border>
         <TextBlock Text="字" VerticalAlignment="Center"/>
       </StackPanel>
       <TextBlock x:Name="Summary" Text="讀取中…" TextWrapping="Wrap" FontSize="15" VerticalAlignment="Center"/>

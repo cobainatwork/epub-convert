@@ -126,6 +126,11 @@ public class TxtPreviewBrowserTests : IDisposable
         Assert.Equal(["# 第 101–130 章", "第一百二十三章 甲"], Items(browser.List(PreviewFilter.All, "123", group: 0)));
         Assert.Equal(["# 第 101–130 章", "Chapter 124"], Items(browser.List(PreviewFilter.All, "１２４", group: 0)));
         Assert.Equal(["# 第 101–130 章", "第一百二十三章 甲"], Items(browser.List(PreviewFilter.All, "甲", group: 0)));
+        // 數字也照標題文字比對：「12」出現在第 12、112、120–129 章的標題中（第一百二十三章的編號 123 不是 12）
+        Assert.Equal(
+            ["# 第 1–100 章", "第12章 c", "# 第 101–130 章", "第112章 c", "第120章 c", "第121章 c", "第122章 c", "Chapter 124",
+             "第125章 c", "第126章 c", "第127章 c", "第128章 c", "第129章 c"],
+            Items(browser.List(PreviewFilter.All, "12", group: 0)));
     }
 
     [Fact]
@@ -184,6 +189,23 @@ public class TxtPreviewBrowserTests : IDisposable
         Assert.Equal(10, browser.WithThreshold(4).CountOf(PreviewFilter.TooShort));
         Assert.Equal(11, browser.WithThreshold(6).CountOf(PreviewFilter.TooShort));
         Assert.Equal("過短", browser.WithThreshold(6).List(PreviewFilter.All, "", 1).Items.Cast<TxtPreviewRow>().Last().Problem);
+
+        // 一層：每章都檢查；沒有章節：段不檢查
+        Assert.Equal(3, Load(Book("第一集 a", "第二集 b", "第三集 c")).WithThreshold(4).CountOf(PreviewFilter.TooShort));
+        Assert.Equal(0, Load(Segments).WithThreshold(100_000).CountOf(PreviewFilter.TooShort));
+    }
+
+    [Fact]
+    public void One_level_and_segment_content_previews_show_the_line_and_characters()
+    {
+        var one = Load(Book("第一集 a", "第二集 b"));
+        var chapter = one.ContentOf(one.List(PreviewFilter.All, "", 0).Items.Cast<TxtPreviewRow>().Last());
+        Assert.Equal(("第二集 b", "第 5 行・3 字"), (chapter.Title, chapter.Info));
+
+        var none = Load(Segments);
+        var segment = none.ContentOf(none.List(PreviewFilter.All, "", 1).Items.Cast<TxtPreviewRow>().First());
+        Assert.Equal(("第 101 段", "第 101 行・10,000 字"), (segment.Title, segment.Info));
+        Assert.Single(segment.Paragraphs);
     }
 
     [Fact]
@@ -208,6 +230,43 @@ public class TxtPreviewBrowserTests : IDisposable
         Assert.Equal(("簡介", "11 字"), (browser.Introduction!.Title, browser.Introduction.Info));
         Assert.Equal(["書的簡介。", "第二段簡介。"], browser.Introduction.Paragraphs);
         Assert.Null(Load(Book("第1章 a", "第2章 b")).Introduction);
+    }
+
+    private string WriteTxt(string text)
+    {
+        var path = Path.Combine(_temp.New(), "書.txt");
+        File.WriteAllText(path, text, new UTF8Encoding(false));
+        return path;
+    }
+
+    [Fact]
+    public void A_book_with_every_chapter_deleted_is_shown_as_segments()
+    {
+        var txt = WriteTxt(Book("第1章 a", "第2章 b", "第3章 c"));
+        ChapterSettings.Delete(txt, [2, 5, 8]);
+        var browser = TxtPreviewBrowser.Load(txt, 500);
+
+        Assert.Equal("章節編修後沒有章節，將每 10,000 字分一段，共 1 段", browser.Summary);
+        Assert.Null(browser.LevelText);
+        Assert.Equal(["第 1–1 段|1 段"], Groups(browser));
+        var row = Assert.IsType<TxtPreviewRow>(Assert.Single(browser.List(PreviewFilter.All, "", 0).Items));
+        Assert.Equal("第 1 段", browser.ContentOf(row).Title);
+        Assert.Equal(0, browser.CountOf(PreviewFilter.TooShort));
+    }
+
+    [Fact]
+    public void Renamed_and_deleted_chapters_are_grouped_searched_and_counted_after_the_edits()
+    {
+        var txt = WriteTxt(TwoLevels);
+        // TwoLevels 的行號：簡介 1，之後每個標題佔三行（空行、標題、內文），第 1 章在第 3 行
+        ChapterSettings.Rename(txt, 3 + 3 * 2, "第2章 改過的名字");   // 「第2章 a」
+        ChapterSettings.Delete(txt, [3 + 3 * 3]);                     // 「第3章 b」併入前一章
+        var browser = TxtPreviewBrowser.Load(txt, 0);
+
+        Assert.Equal(["（第一卷之前）|1 章", "第一卷 起|4 章", "第二卷 承|5 章"], Groups(browser));
+        Assert.Equal(["第2章 改過的名字"], Items(browser.List(PreviewFilter.All, "改過", 0)).Skip(1));
+        Assert.Equal(["第一卷 起", "第2章 改過的名字", "第4章 c", "第5章 d", "第6章 e"], Items(browser.List(PreviewFilter.All, "", 1)));
+        Assert.Contains("第3章 b", browser.ContentOf(browser.List(PreviewFilter.All, "", 1).Items.OfType<TxtPreviewRow>().ElementAt(1)).Paragraphs);
     }
 
     [Fact]

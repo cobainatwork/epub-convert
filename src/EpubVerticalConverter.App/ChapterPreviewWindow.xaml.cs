@@ -61,15 +61,22 @@ public partial class ChapterPreviewWindow : Window
     private void Refresh()
     {
         if (_browser is null) return;
-        _listing = _browser.List(_filter, SearchBox.Text, Math.Max(_group, 0));
-        var grouped = _filter != PreviewFilter.All || SearchBox.Text.Trim().Length > 0;
-
-        ChapterList.View = (ViewBase)FindResource(_filter == PreviewFilter.Suspect ? "SuspectColumns" : "ChapterColumns");
-        ShowList(_group != IntroductionItem || grouped);
-        ChapterList.ItemsSource = _listing.Items;
+        RefreshList();
         RefreshFilterButtons();
-        RefreshGroups(grouped);
-        if (grouped) ScrollToGroup();
+        RefreshGroups(IsGrouped);
+        if (IsGrouped) ScrollToGroup();
+    }
+
+    private bool IsGrouped => _filter != PreviewFilter.All || SearchBox.Text.Trim().Length > 0;
+
+    /// <summary>只重列右側清單：「全部」時點左側一組用，左側分組不重建，捲動位置與焦點才不會跑掉。</summary>
+    private void RefreshList()
+    {
+        _listing = _browser!.List(_filter, SearchBox.Text, Math.Max(_group, 0));
+        // 同一份 GridView：重新指定不會重設使用者拉過的欄寬
+        ChapterList.View = (ViewBase)FindResource(_filter == PreviewFilter.Suspect ? "SuspectColumns" : "ChapterColumns");
+        ShowList(_group != IntroductionItem || IsGrouped);
+        ChapterList.ItemsSource = _listing.Items;
     }
 
     private void RefreshFilterButtons()
@@ -114,8 +121,8 @@ public partial class ChapterPreviewWindow : Window
             ShowList(false);
             ShowContent(_browser!.Introduction!);
         }
-        else if (_filter == PreviewFilter.All && SearchBox.Text.Trim().Length == 0)
-            Refresh();
+        else if (!IsGrouped)
+            RefreshList();
         else
         {
             // 篩選或搜尋時點一組是捲動到該組，篩選與搜尋不變
@@ -184,7 +191,7 @@ public partial class ChapterPreviewWindow : Window
     {
         if (_browser is null) return;
         var valid = AppSettings.TryParseThreshold(ThresholdBox.Text, out var threshold);
-        ThresholdBox.BorderBrush = BrushOf(valid ? "BoxBorder" : "Accent");
+        ThresholdFrame.BorderBrush = BrushOf(valid ? "BoxBorder" : "Accent");
         ThresholdError.Visibility = valid ? Visibility.Collapsed : Visibility.Visible;
         if (!valid || threshold == _threshold) return;
         _threshold = threshold;
