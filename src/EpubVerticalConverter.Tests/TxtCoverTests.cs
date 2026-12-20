@@ -105,7 +105,7 @@ public class TxtCoverTests : IDisposable
         var coverPage = book.Xml(spine[0]);
         Assert.Equal((string)image.Attribute("href")!, (string?)Assert.Single(coverPage.Descendants(Xhtml + "img")).Attribute("src"));
         Assert.Empty(coverPage.Descendants(Xhtml + "h1"));
-        Assert.Equal(["簡介", "第一章 起"], spine.Skip(1).Select(h => book.Xml(h).Descendants(Xhtml + "h2").Single().Value));
+        Assert.Equal(["簡介", "第一章 起"], spine.Skip(1).Select(h => book.Xml(h).Descendants(Xhtml + "h1").Single().Value));
 
         // guide 的封面就是 spine 第一頁
         var reference = Assert.Single(book.Package.Descendants(Opf + "reference"));

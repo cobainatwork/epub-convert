@@ -28,7 +28,7 @@
         <ListView.ItemContainerStyle>
           <Style TargetType="ListViewItem">
             <Style.Triggers>
-              <DataTrigger Binding="{Binding IsVolume}" Value="True">
+              <DataTrigger Binding="{Binding IsUpper}" Value="True">
                 <Setter Property="FontWeight" Value="Bold"/>
               </DataTrigger>
             </Style.Triggers>

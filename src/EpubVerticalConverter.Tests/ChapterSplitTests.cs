@@ -107,10 +107,12 @@ public class ChapterSplitTests : IDisposable
     [Fact]
     public void A_volume_sentence_written_unlike_the_other_volume_headings_is_text()
     {
-        // 內文不縮排、段落之間空行：版面規律分不出來，只靠寫法一致把關
-        var book = Load("第一卷 起源\n\n第一章 開始\n\n第二捲書記載了遠古的歷史\n\n內文\n\n第二卷 發展\n\n第二章 繼續\n\n內文\n");
+        // 內文不縮排、段落之間空行：版面規律分不出來，只靠寫法一致把關。
+        // 章要比卷多、且多數卷後有章，卷才包含章（章節編修規格 §3.1），所以每卷兩章
+        var book = Load("第一卷 起源\n\n第一章 開始\n\n第二捲書記載了遠古的歷史\n\n內文\n\n第二章 承接\n\n內文\n\n" +
+            "第二卷 發展\n\n第三章 繼續\n\n內文\n\n第四章 終\n\n內文\n");
 
-        Assert.Equal(["第一卷 起源", "第一章 開始", "第二卷 發展", "第二章 繼續"], Titles(book));
+        Assert.Equal(["第一卷 起源", "第一章 開始", "第二章 承接", "第二卷 發展", "第三章 繼續", "第四章 終"], Titles(book));
         var suspect = Assert.Single(book.Suspects);
         Assert.Equal(("第二捲書記載了遠古的歷史", "寫法與其他標題不同"), (suspect.Text, suspect.Reason));
         Assert.Equal(["第二捲書記載了遠古的歷史", "內文"], book.Chapters[1].Paragraphs);
@@ -169,9 +171,9 @@ public class ChapterSplitTests : IDisposable
     [Fact]
     public void Volume_spelled_with_either_character_continues_the_same_sequence()
     {
-        var book = Load(Book("第一卷 起", "第一章 a", "第二捲 承", "第二章 b"));
+        var book = Load(Book("第一卷 起", "第一章 a", "第二章 b", "第二捲 承", "第三章 c"));
 
-        Assert.Equal([true, false, true, false], book.Chapters.Select(c => c.IsVolume));
+        Assert.Equal([true, false, false, true, false], book.Chapters.Select(c => c.IsUpper));
         Assert.Empty(book.Suspects);
     }
 
@@ -272,7 +274,7 @@ public class ChapterSplitTests : IDisposable
         var book = Load(Book("楔子", "第一章 前傳", "第一卷 起", "第一章 a", "第二章 b", "第二卷 承", "第一章 c", "第二章 d"));
 
         Assert.Equal(8, book.Chapters.Count);
-        Assert.Equal([2, 5], book.Chapters.Select((c, i) => (c, i)).Where(x => x.c.IsVolume).Select(x => x.i));
+        Assert.Equal([2, 5], book.Chapters.Select((c, i) => (c, i)).Where(x => x.c.IsUpper).Select(x => x.i));
         Assert.Empty(book.Suspects);
     }
 

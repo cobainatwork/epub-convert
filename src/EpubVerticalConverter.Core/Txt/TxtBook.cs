@@ -4,10 +4,13 @@ using System.Xml;
 namespace EpubVerticalConverter.Core.Txt;
 
 /// <summary>
-/// 一卷、一章或一段：標題、在 TXT 中的行號（從 1 起算；長度分段為該段第一行），與其下的段落（每段一行，已去掉首尾空白）。
-/// <see cref="IsVolume"/> 為卷標題，其段落是卷標題與下一個標題之間的文字。
+/// 一個章節或一段：標題、在 TXT 中的行號（從 1 起算；長度分段為該段第一行），與其下的段落（每段一行，已去掉首尾空白）。
+/// <see cref="Level"/> 是層級（第 1 層最上層；具名式標題與長度分段在最下層）。
+/// <see cref="IsUpper"/> 為上層章節（有扉頁），其段落是它與下一個標題之間的文字。
+/// <see cref="Unit"/> 是單位（「卷」「章」「Chapter」…）；具名式標題與長度分段為 null。
 /// </summary>
-public sealed record TxtChapter(string Title, IReadOnlyList<string> Paragraphs, int LineNumber = 0, bool IsVolume = false);
+public sealed record TxtChapter(
+    string Title, IReadOnlyList<string> Paragraphs, int LineNumber = 0, int Level = 1, bool IsUpper = false, string? Unit = null);
 
 /// <summary>
 /// 讀進來並完成章節切分的 TXT。<see cref="Introduction"/> 是第一個卷或章標題之前、要印在簡介頁的段落
@@ -40,7 +43,7 @@ public sealed record TxtBook(
         if (introduction.Count == 0 && chapters.Count == 0)
             throw new InvalidDataException("TXT 檔案沒有文字（空檔或只有空白）。");
         if (chapters.Count > MaxChapters)
-            throw new InvalidDataException($"偵測到 {chapters.Count:N0} 個卷、章或段，超過上限 {MaxChapters:N0} 個，不予處理。");
+            throw new InvalidDataException($"偵測到 {chapters.Count:N0} 個章節或段，超過上限 {MaxChapters:N0} 個，不予處理。");
         // 沒有章節標題（改為長度分段）時 introduction 是空的，整本都是正文，不從中找書名行與作者行
         var (title, author, introductionPage) = TxtBookInfo.Of(txtPath, introduction);
         return new TxtBook(title, author, introductionPage, chapters, suspects, splitByLength);
@@ -61,12 +64,17 @@ public sealed record TxtBook(
         ? $"沒有找到章節標題，將每 {ChapterSplitter.SegmentLength:N0} 字分一段，共 {Chapters.Count:N0} 段"
         : $"偵測到 {ChapterCounts()}，疑似標題 {Suspects.Count:N0} 行";
 
-    // 沒有卷時只寫章數，不寫「0 卷」
-    private string ChapterCounts()
-    {
-        var volumes = Chapters.Count(c => c.IsVolume);
-        return volumes > 0 ? $"{volumes:N0} 卷、{Chapters.Count - volumes:N0} 章" : $"{Chapters.Count:N0} 章";
-    }
+    /// <summary>
+    /// 章節編修規格 §4.2：依層級由上而下列出各層的數量，以該層最常見的單位命名（例如「3 部、14 卷、1,463 章」）。
+    /// 具名式標題算在最下層；某一層只有具名式標題時稱為「章」。
+    /// </summary>
+    private string ChapterCounts() => string.Join("、", Chapters.GroupBy(c => c.Level).OrderBy(g => g.Key)
+        .Select(level => $"{level.Count():N0} {LevelName(level)}"));
+
+    /// <summary>一群章節的稱呼：其中最常見的單位；沒有單位（只有具名式標題）時為「章」。</summary>
+    internal static string LevelName(IEnumerable<TxtChapter> chapters) =>
+        chapters.Where(c => c.Unit is not null).GroupBy(c => c.Unit!).MaxBy(g => g.Count()) is { } most
+            ? ChapterSplitter.DisplayName(most.Key) : "章";
 
     /// <summary>
     /// 刪掉 XML 1.0 不允許的字元（控制字元、U+FFFE／U+FFFF）：網路 TXT 常夾帶，留著會讓書不是合法 XML。

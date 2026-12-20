@@ -71,7 +71,7 @@ public class TxtPipelineTests : IDisposable
         var opfEntry = zip.Entries.Single(e => e.FullName.EndsWith(".opf")).FullName;
         var documents = ChaptersInSpineOrder(zip, opfEntry);
         Assert.Equal(4, documents.Count);   // 書名頁、開頭文字一頁、兩章各一頁
-        Assert.Equal(["第1章 起", "第二章 承"], documents.Skip(2).Select(d => d.Descendants(Xhtml + "h2").Single().Value));
+        Assert.Equal(["第1章 起", "第二章 承"], documents.Skip(2).Select(d => d.Descendants(Xhtml + "h1").Single().Value));
 
         var first = documents[2];
         Assert.Equal(["他說<b>&amp;</b>。"], first.Descendants(Xhtml + "p").Select(p => p.Value));
@@ -120,7 +120,7 @@ public class TxtPipelineTests : IDisposable
         Assert.Equal(["超神機械師", "齊佩甲"], titlePage.Descendants().Where(e => !e.HasElements).Select(e => e.Value));
         Assert.Equal("titlepage", (string?)titlePage.Attribute("class"));   // 基礎樣式表靠它讓書名頁不縮排
         Assert.Equal(["本書由某網站整理"], documents[1].Descendants(Xhtml + "p").Select(p => p.Value));
-        Assert.Equal(["簡介", "第一章 起"], documents.Skip(1).Select(d => d.Descendants(Xhtml + "h2").Single().Value));
+        Assert.Equal(["簡介", "第一章 起"], documents.Skip(1).Select(d => d.Descendants(Xhtml + "h1").Single().Value));
 
         // 書名頁不在目錄裡，目錄第一項是簡介
         var ncx = Xml(zip, zip.Entries.Single(e => e.FullName.EndsWith(".ncx")).FullName);
@@ -218,9 +218,57 @@ public class TxtPipelineTests : IDisposable
     }
 
     [Fact]
+    public void A_three_level_book_nests_its_table_of_contents_three_deep_and_every_upper_chapter_has_its_own_page()
+    {
+        // 第二卷沒有章（空的上層章節仍有扉頁）；楔子在任何上層章節之前，放目錄最外層
+        var (zip, log) = Convert(new ConversionOptions
+            { OutputEpub = true, OutputMobi = false, OpenCcConfig = null, FullWidthPunctuation = false, NormalizeQuotes = false },
+            "楔子\n開場。\n\n第一部 天\n\n第一卷 起\n\n第一章 a\n內文。\n\n第二章 b\n內文。\n\n第二卷 空\n\n第三卷 承\n\n第三章 c\n內文。\n\n" +
+            "第二部 地\n\n第四卷 轉\n\n第四章 d\n內文。\n\n第五章 e\n內文。\n\n第五卷 合\n\n第六章 f\n內文。\n", "書.txt");
+        using var _z = zip;
+
+        var opfEntry = zip.Entries.Single(e => e.FullName.EndsWith(".opf")).FullName;
+        var opfDir = Path.GetDirectoryName(opfEntry)!.Replace('\\', '/');
+        var ncx = Xml(zip, zip.Entries.Single(e => e.FullName.EndsWith(".ncx")).FullName);
+        string Label(XElement point) => point.Element(Ncx + "navLabel")!.Element(Ncx + "text")!.Value;
+        IEnumerable<string> NcxTree(XElement parent) =>
+            parent.Elements(Ncx + "navPoint").SelectMany(p => new[] { Label(p) }.Concat(NcxTree(p).Select(s => "  " + s)));
+        Assert.Equal(
+            ["楔子", "第一部 天", "  第一卷 起", "    第一章 a", "    第二章 b", "  第二卷 空", "  第三卷 承", "    第三章 c",
+             "第二部 地", "  第四卷 轉", "    第四章 d", "    第五章 e", "  第五卷 合", "    第六章 f"],
+            NcxTree(ncx.Descendants(Ncx + "navMap").Single()));
+
+        // 每個節點指向自己的頁面；頁面的標題元素依層級：部 h1、卷 h2、章與具名式 h3
+        var points = ncx.Descendants(Ncx + "navPoint").ToList();
+        Assert.Equal(Enumerable.Range(1, 14), points.Select(p => (int)p.Attribute("playOrder")!));
+        var headings = points.Select(p =>
+        {
+            var page = Xml(zip, $"{opfDir}/{(string)p.Element(Ncx + "content")!.Attribute("src")!}");
+            var heading = page.Descendants().Single(e => e.Name.LocalName is ['h', >= '1' and <= '6']);
+            return $"{heading.Value}:{heading.Name.LocalName}";
+        });
+        Assert.Equal(
+            ["楔子:h3", "第一部 天:h1", "第一卷 起:h2", "第一章 a:h3", "第二章 b:h3", "第二卷 空:h2", "第三卷 承:h2", "第三章 c:h3",
+             "第二部 地:h1", "第四卷 轉:h2", "第四章 d:h3", "第五章 e:h3", "第五卷 合:h2", "第六章 f:h3"],
+            headings);
+
+        // nav 與 NCX 同樣巢狀
+        var navHref = (string)Xml(zip, opfEntry).Descendants(Opf + "item").Single(i => (string?)i.Attribute("properties") == "nav").Attribute("href")!;
+        IEnumerable<string> NavTree(XElement ol) =>
+            ol.Elements(Xhtml + "li").SelectMany(li => new[] { li.Element(Xhtml + "a")!.Value }
+                .Concat(li.Element(Xhtml + "ol") is { } sub ? NavTree(sub).Select(s => "  " + s) : []));
+        Assert.Equal(NcxTree(ncx.Descendants(Ncx + "navMap").Single()),
+            NavTree(Xml(zip, $"{opfDir}/{navHref}").Descendants(Xhtml + "nav").Single().Element(Xhtml + "ol")!));
+
+        Assert.Contains("偵測到 2 部、5 卷、7 章", log);
+        var css = new StreamReader(zip.Entries.Single(e => e.FullName.EndsWith("base.css")).Open()).ReadToEnd();
+        Assert.Contains("h1, h2, h3, h4, h5, h6", css);
+    }
+
+    [Fact]
     public void Chapter_preview_lists_the_same_sections_as_the_converted_book()
     {
-        const string text = "這本書的開頭。\n\n第一卷 起源\n\n第一章 开始\n內文\n\n第二捲書記載了遠古的歷史\n\n第二章 承接\n內文\n\n第二卷 發展\n\n第三章 繼續\n內文\n";
+        const string text = "這本書的開頭。\n\n第一卷 起源\n\n第一章 开始\n內文\n\n第二捲書記載了遠古的歷史\n\n第二章 承接\n內文\n\n第二卷 發展\n\n第三章 繼續\n內文\n\n第四章 終\n內文\n";
         var dir = _temp.New();
         var preview = TxtPreview.Load(WriteTxt(dir, text, "書.txt"));
         // 不轉換字形、不改標點，目錄標籤才會與 TXT 原文相同
@@ -232,16 +280,11 @@ public class TxtPipelineTests : IDisposable
         IEnumerable<string> NcxTree(XElement parent) =>
             parent.Elements(Ncx + "navPoint").SelectMany(p => new[] { p.Element(Ncx + "navLabel")!.Element(Ncx + "text")!.Value }
                 .Concat(NcxTree(p).Select(s => "  " + s)));
-        // 預覽列攤成同樣的樹：卷之後的章縮排一層
-        var inVolume = false;
-        var previewTree = preview.Rows.Select(r =>
-        {
-            inVolume |= r.IsVolume;
-            return inVolume && !r.IsVolume ? "  " + r.Title : r.Title;
-        }).ToList();
+        // 預覽列依深度縮排，攤成同樣的樹
+        var previewTree = preview.Rows.Select(r => new string(' ', 2 * r.Depth) + r.Title).ToList();
 
         Assert.Equal(NcxTree(ncx.Descendants(Ncx + "navMap").Single()), previewTree);
-        Assert.Equal(["簡介", "第一卷 起源", "  第一章 开始", "  第二章 承接", "第二卷 發展", "  第三章 繼續"], previewTree);
+        Assert.Equal(["簡介", "第一卷 起源", "  第一章 开始", "  第二章 承接", "第二卷 發展", "  第三章 繼續", "  第四章 終"], previewTree);
     }
 
     [Fact]

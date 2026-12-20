@@ -5,7 +5,7 @@ namespace EpubVerticalConverter.Core.Txt;
 /// <summary>疑似標題：仍當內文輸出，記下行號（從 1 起算）、原文與原因，供章節預覽列出。</summary>
 public sealed record SuspectedHeading(int LineNumber, string Text, string Reason);
 
-/// <summary>章節切分的結果。<see cref="Chapters"/> 依閱讀順序列出卷、章或段；<see cref="SplitByLength"/> 表示找不到標題而改依長度分段。</summary>
+/// <summary>章節切分的結果。<see cref="Chapters"/> 依閱讀順序列出章節或段；<see cref="SplitByLength"/> 表示找不到標題而改依長度分段。</summary>
 internal sealed record ChapterSplit(
     List<string> Introduction, List<TxtChapter> Chapters, List<SuspectedHeading> Suspects, bool SplitByLength);
 
@@ -20,7 +20,7 @@ internal static class ChapterSplitter
 
     // 行首（允許前導空白）為「第＋編號＋單位」；含簡體寫法，因為比對的是轉換前的原文
     private static readonly Regex Numbered = new(
-        @"^\s*第(?<num>[0-9０-９]{1,9}|[零〇一二三四五六七八九十百千萬万兩两廿卅]{1,9})(?:(?<chapter>[章回節节話话折幕])|[卷捲部集篇])(?<rest>.*)$",
+        @"^\s*第(?<num>[0-9０-９]{1,9}|[零〇一二三四五六七八九十百千萬万兩两廿卅]{1,9})(?<unit>[章回節节話话折幕卷捲部集篇])(?<rest>.*)$",
         RegexOptions.Compiled);
 
     private static readonly Regex Named = new(
@@ -30,7 +30,8 @@ internal static class ChapterSplitter
     private static readonly Regex English = new(
         @"^chapter\s*[:.]?\s*(?<num>[0-9０-９]{1,9})(?![0-9０-９])", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    private enum Level { Volume, Chapter }
+    /// <summary>英文 <c>Chapter N</c> 標題的單位。</summary>
+    public const string EnglishUnit = "Chapter";
 
     /// <summary>
     /// §4.2 C 編號式單位字之後接什麼。<see cref="EndsAtUnit"/>（例如只有「第一章」）屬分隔型，但與兩種主寫法都算一致。
@@ -38,8 +39,9 @@ internal static class ChapterSplitter
     /// </summary>
     private enum Style { Unchecked, Separated, EndsAtUnit, Attached }
 
+    /// <param name="Unit">單位（章節編修規格 §1.5），「捲」記為「卷」、簡體記為繁體；具名式為 null。</param>
     /// <param name="Number">編號；具名式為 null。</param>
-    private sealed record Candidate(int Index, string Text, Level Level, int? Number, Style Style)
+    private sealed record Candidate(int Index, string Text, string? Unit, int? Number, Style Style)
     {
         public bool IsSeparated => Style is Style.Separated or Style.EndsAtUnit;
     }
@@ -49,18 +51,71 @@ internal static class ChapterSplitter
         var candidates = FindCandidates(lines);
         var rejected = new Dictionary<int, string>();
         RejectByLayout(lines, candidates, rejected);
-        RejectByStyle(candidates, rejected);
+        RejectLoneAttached(candidates, rejected);
 
-        // 卷先判斷完：只有已採用的卷標題能讓章號重編
-        var volumes = AcceptNumbering(Eligible(candidates, Level.Volume, rejected), [], rejected);
-        AcceptNumbering(Eligible(candidates, Level.Chapter, rejected), volumes, rejected);
-        var headings = candidates.Where(c => !rejected.ContainsKey(c.Index)).ToDictionary(c => c.Index);
+        var levelOf = LevelsByContainment(candidates.Where(c => c.Unit is not null && !rejected.ContainsKey(c.Index)).ToList());
+        var numbered = candidates.Where(c => c.Unit is not null && levelOf.ContainsKey(c.Unit)).ToList();
+        RejectByStyle(numbered.GroupBy(c => levelOf[c.Unit!]), rejected);
+        AcceptNumberingTopDown(numbered, levelOf, rejected);
+        var headings = candidates.Where(c => !rejected.ContainsKey(c.Index)).ToList();
 
         var suspects = candidates.Where(c => rejected.ContainsKey(c.Index))
             .Select(c => new SuspectedHeading(c.Index + 1, c.Text, rejected[c.Index])).ToList();
         return headings.Count == 0
             ? new ChapterSplit([], SplitByLength(lines), suspects, SplitByLength: true)
-            : SplitAtHeadings(lines, headings, suspects);
+            : SplitAtHeadings(lines, headings, WithoutEmptyLevels(levelOf, headings), suspects);
+    }
+
+    /// <summary>
+    /// §3.1 層級：沒有被任何單位包含的單位是第 1 層，其餘是包含它的單位中最大的層級 + 1。
+    /// <paramref name="candidates"/> 是通過版面規律與孤立標題保護的編號式候選行。
+    /// </summary>
+    private static Dictionary<string, int> LevelsByContainment(List<Candidate> candidates)
+    {
+        var linesOf = candidates.GroupBy(c => c.Unit!).ToDictionary(g => g.Key, g => g.Select(c => c.Index).ToList());
+        var levelOf = new Dictionary<string, int>();
+        // 包含者的候選行一定比較少，所以依數量由少到多算，算到某單位時包含它的單位都已有層級
+        foreach (var (unit, inner) in linesOf.OrderBy(u => u.Value.Count))
+        {
+            levelOf[unit] = 1 + linesOf.Where(outer => Contains(outer.Value, inner))
+                .Select(outer => levelOf[outer.Key]).DefaultIfEmpty(0).Max();
+        }
+        return levelOf;
+    }
+
+    /// <summary>
+    /// §3.1 包含關係：outer 至少 2 行且比 inner 少；80% 以上的 outer 行到下一個 outer 行（或全書結尾）之間有 inner 行；
+    /// inner 行出現在第一個 outer 行之前的不超過 20%。後兩條擋下書中段誤中一兩行就接管全書層級。
+    /// </summary>
+    private static bool Contains(List<int> outer, List<int> inner)
+    {
+        if (outer.Count < 2 || outer.Count >= inner.Count) return false;
+        var followed = outer.Where((line, i) =>
+        {
+            var next = ~inner.BinarySearch(line);  // 兩個單位不會在同一行，一定找不到，補數即其後第一個 inner 行
+            return next < inner.Count && (i + 1 == outer.Count || inner[next] < outer[i + 1]);
+        }).Count();
+        var before = inner.Count(line => line < outer[0]);
+        return followed * 5 >= outer.Count * 4 && before * 5 <= inner.Count;
+    }
+
+    /// <summary>§3.2：依層級由上而下判斷編號，只有已採用的上層標題能讓下層編號重編。</summary>
+    private static void AcceptNumberingTopDown(List<Candidate> numbered, Dictionary<string, int> levelOf, Dictionary<int, string> rejected)
+    {
+        var upper = new List<int>();
+        foreach (var level in levelOf.Values.Distinct().Order())
+        {
+            var eligible = numbered.Where(c => levelOf[c.Unit!] == level && c.Number is not null && !rejected.ContainsKey(c.Index)).ToList();
+            upper = [.. upper.Concat(AcceptNumbering(eligible, upper, rejected)).Order()];
+        }
+    }
+
+    /// <summary>§3.1 移除空層：沒有任何標題被採用的單位移除，其餘層級依原順序重新編為 1、2、3…</summary>
+    private static Dictionary<string, int> WithoutEmptyLevels(Dictionary<string, int> levelOf, List<Candidate> headings)
+    {
+        var units = headings.Where(h => h.Unit is not null).Select(h => h.Unit!).Distinct().ToList();
+        var levels = units.Select(u => levelOf[u]).Distinct().Order().ToList();
+        return units.ToDictionary(u => u, u => levels.IndexOf(levelOf[u]) + 1);
     }
 
     private static List<Candidate> FindCandidates(IReadOnlyList<string> lines)
@@ -78,16 +133,18 @@ internal static class ChapterSplitter
     {
         var text = line.Trim();
         if (Numbered.Match(text) is { Success: true } numbered && ChineseNumber.Parse(numbered.Groups["num"].Value) is { } number)
-        {
-            var level = numbered.Groups["chapter"].Success ? Level.Chapter : Level.Volume;
-            return new Candidate(index, text, level, number, StyleOf(numbered.Groups["rest"].Value));
-        }
+            return new Candidate(index, text, UnitOf(numbered.Groups["unit"].Value), number, StyleOf(numbered.Groups["rest"].Value));
         if (English.Match(text) is { Success: true } english)
-            return new Candidate(index, text, Level.Chapter, ChineseNumber.Parse(english.Groups["num"].Value), Style.Unchecked);
+            return new Candidate(index, text, EnglishUnit, ChineseNumber.Parse(english.Groups["num"].Value), Style.Unchecked);
         if (Named.IsMatch(text))
-            return new Candidate(index, text, Level.Chapter, Number: null, Style.Unchecked);
+            return new Candidate(index, text, Unit: null, Number: null, Style.Unchecked);
         return null;
     }
+
+    private static string UnitOf(string unit) => unit switch { "捲" => "卷", "节" => "節", "话" => "話", _ => unit };
+
+    /// <summary>單位在摘要與原因中的寫法：英文的 <c>Chapter</c> 稱為「章」。</summary>
+    internal static string DisplayName(string unit) => unit == EnglishUnit ? "章" : unit;
 
     private static Style StyleOf(string afterUnit) =>
         afterUnit.Length == 0 ? Style.EndsAtUnit
@@ -135,31 +192,34 @@ internal static class ChapterSplitter
     private static int IndentWidth(string line) =>
         line.TakeWhile(char.IsWhiteSpace).Sum(ch => ch == '\u3000' ? 2 : 1);
 
-    /// <summary>§4.3 第 2、3 點：編號式要與該級多數的寫法相同；該級全書只有一個候選時必須是分隔型。</summary>
-    private static void RejectByStyle(List<Candidate> candidates, Dictionary<int, string> rejected)
+    /// <summary>
+    /// §4.3 第 3 點（孤立標題保護），判斷層級前以單位統計：某個單位全書只有一個候選時必須是分隔型。
+    /// 判斷層級後以層統計的那一次不必另做：某一層只有一個候選時，其單位也只有這一個，已在這裡檢查過。
+    /// </summary>
+    private static void RejectLoneAttached(List<Candidate> candidates, Dictionary<int, string> rejected)
     {
-        foreach (var level in candidates.Where(c => c.Style != Style.Unchecked).GroupBy(c => c.Level))
+        foreach (var unit in candidates.Where(c => c.Style != Style.Unchecked).GroupBy(c => c.Unit!))
         {
-            if (level.Count() == 1)
-            {
-                Reject(level.Where(c => !c.IsSeparated), $"全書只有這一個{UnitName(level.Key)}標題，且編號後直接接文字", rejected);
-                continue;
-            }
-            var mainStyle = level.Count(c => c.IsSeparated) * 2 >= level.Count() ? Style.Separated : Style.Attached;
+            if (unit.Count() == 1)
+                Reject(unit.Where(c => !c.IsSeparated), $"全書只有這一個{unit.Key}標題，且編號後直接接文字", rejected);
+        }
+    }
+
+    /// <summary>§4.3 第 2 點：編號式要與同一層多數的寫法相同（同一層的所有單位一起多數決）。</summary>
+    private static void RejectByStyle(IEnumerable<IEnumerable<Candidate>> levels, Dictionary<int, string> rejected)
+    {
+        foreach (var level in levels.Select(l => l.Where(c => c.Style != Style.Unchecked).ToList()).Where(l => l.Count > 1))
+        {
+            var mainStyle = level.Count(c => c.IsSeparated) * 2 >= level.Count ? Style.Separated : Style.Attached;
             Reject(level.Where(c => c.Style != mainStyle && c.Style != Style.EndsAtUnit), "寫法與其他標題不同", rejected);
         }
     }
 
-    private static string UnitName(Level level) => level == Level.Volume ? "卷" : "章";
-
-    private static List<Candidate> Eligible(List<Candidate> candidates, Level level, Dictionary<int, string> rejected) =>
-        candidates.Where(c => c.Level == level && c.Number is not null && !rejected.ContainsKey(c.Index)).ToList();
-
     private enum Link { Continues, StartsRun, Breaks }
 
     /// <summary>
-    /// §4.3 第 4 點：同一級的編號要接得上，接不上的不採用。最後剔除全書第一段不足 3 個、且不從 1 開始的序列。
-    /// <paramref name="restartsAfter"/> 是已採用卷標題的行索引，章號可在其後從 1 重新開始。回傳採用者的行索引。
+    /// §4.3 第 4 點：同一層（所有單位共用一個序列）的編號要接得上，接不上的不採用。最後剔除全書第一段不足 3 個、且不從 1 開始的序列。
+    /// <paramref name="restartsAfter"/> 是已採用的上層標題的行索引（遞增），編號可在其後從 1 重新開始。回傳採用者的行索引。
     /// </summary>
     private static List<int> AcceptNumbering(List<Candidate> eligible, List<int> restartsAfter, Dictionary<int, string> rejected)
     {
@@ -168,7 +228,7 @@ internal static class ChapterSplitter
         int? last = null;
         var runCount = 0;
         var nextRestart = 0;
-        // 卷之後先出現接不上的雜號時，重編的機會留給之後的章
+        // 上層標題之後先出現接不上的雜號時，重編的機會留給之後的標題
         var restartAllowed = false;
         for (var i = 0; i < eligible.Count; i++)
         {
@@ -178,7 +238,7 @@ internal static class ChapterSplitter
             var link = LinkOf(eligible, i, last, restartAllowed);
             if (link == Link.Breaks)
             {
-                rejected[eligible[i].Index] = $"與上一{UnitName(eligible[i].Level)}編號接不上";
+                rejected[eligible[i].Index] = $"與上一{DisplayName(eligible[i].Unit!)}編號接不上";
                 continue;
             }
             if (link == Link.StartsRun) runCount++;
@@ -197,8 +257,8 @@ internal static class ChapterSplitter
     }
 
     /// <summary>
-    /// 加 1 或同號上下章接續上一個；全書第一個、已採用的卷之後的 1、
-    /// 或與其後兩個同級候選構成連續 3 個遞增編號（原書漏章或重複章號）時，從這裡開始新的一段。
+    /// 加 1 或同號上下章接續上一個；全書第一個、已採用的上層標題之後的 1、
+    /// 或與其後兩個同層候選構成連續 3 個遞增編號（原書漏章或重複章號）時，從這裡開始新的一段。
     /// </summary>
     private static Link LinkOf(List<Candidate> eligible, int i, int? last, bool restartAllowed)
     {
@@ -219,18 +279,25 @@ internal static class ChapterSplitter
             rejected.TryAdd(c.Index, reason);
     }
 
-    /// <summary>每個採用的標題開始新的一卷或一章；第一個標題之前的段落歸入 introduction。未採用的候選行照常是內文。</summary>
-    private static ChapterSplit SplitAtHeadings(IReadOnlyList<string> lines, Dictionary<int, Candidate> headings, List<SuspectedHeading> suspects)
+    /// <summary>
+    /// 每個採用的標題開始新的章節；第一個標題之前的段落歸入 introduction。未採用的候選行照常是內文。
+    /// 具名式標題在最下層（章節編修規格 §1.5）；只有具名式標題的書只有一層。
+    /// </summary>
+    private static ChapterSplit SplitAtHeadings(
+        IReadOnlyList<string> lines, List<Candidate> headings, Dictionary<string, int> levelOf, List<SuspectedHeading> suspects)
     {
+        var bottom = levelOf.Values.DefaultIfEmpty(1).Max();
+        var byIndex = headings.ToDictionary(h => h.Index);
         var introduction = new List<string>();
         var chapters = new List<TxtChapter>();
         var current = introduction;
         for (var i = 0; i < lines.Count; i++)
         {
-            if (headings.TryGetValue(i, out var heading))
+            if (byIndex.TryGetValue(i, out var heading))
             {
                 current = [];
-                chapters.Add(new TxtChapter(heading.Text, current, i + 1, IsVolume: heading.Level == Level.Volume));
+                var level = heading.Unit is null ? bottom : levelOf[heading.Unit];
+                chapters.Add(new TxtChapter(heading.Text, current, i + 1, level, IsUpper: level < bottom, heading.Unit));
             }
             else if (lines[i].Trim() is { Length: > 0 } paragraph)
             {

@@ -20,19 +20,22 @@ public class TxtPreviewTests : IDisposable
     public void Lists_the_introduction_volumes_and_chapters_in_reading_order_with_line_numbers_and_counts()
     {
         var preview = TxtPreview.Load(WriteTxt(
-            "這本書的開頭。\n\n第一卷 起源\n\n第一章 开始\n　　他 說：好。\n\n第二捲書記載了遠古的歷史\n\n第二卷 發展\n\n第二章 繼續\n內文\n"));
+            "這本書的開頭。\n\n第一卷 起源\n\n第一章 开始\n　　他 說：好。\n\n第二捲書記載了遠古的歷史\n\n第二章 承接\n內文\n\n" +
+            "第二卷 發展\n\n第三章 繼續\n內文\n\n第四章 終\n內文\n"));
 
         // 標題照原文（「开」不轉成「開」）；字數不含標題與空白；卷列出所含章數
         Assert.Equal(
             [
-                new TxtPreviewRow("簡介", null, "7 字", false),
-                new TxtPreviewRow("第一卷 起源", 3, "1 章", true),
-                new TxtPreviewRow("第一章 开始", 5, "17 字", false),
-                new TxtPreviewRow("第二卷 發展", 10, "1 章", true),
-                new TxtPreviewRow("第二章 繼續", 12, "2 字", false),
+                new TxtPreviewRow("簡介", null, "7 字", false, 0),
+                new TxtPreviewRow("第一卷 起源", 3, "2 章", true, 0),
+                new TxtPreviewRow("第一章 开始", 5, "17 字", false, 1),
+                new TxtPreviewRow("第二章 承接", 10, "2 字", false, 1),
+                new TxtPreviewRow("第二卷 發展", 13, "2 章", true, 0),
+                new TxtPreviewRow("第三章 繼續", 15, "2 字", false, 1),
+                new TxtPreviewRow("第四章 終", 18, "2 字", false, 1),
             ],
             preview.Rows);
-        Assert.Equal("偵測到 2 卷、2 章，疑似標題 1 行", preview.Summary);
+        Assert.Equal("偵測到 2 卷、4 章，疑似標題 1 行", preview.Summary);
         var suspect = Assert.Single(preview.Suspects);
         Assert.Equal((8, "第二捲書記載了遠古的歷史", "寫法與其他標題不同"), (suspect.LineNumber, suspect.Text, suspect.Reason));
     }
@@ -45,7 +48,7 @@ public class TxtPreviewTests : IDisposable
 
         Assert.Equal("沒有找到章節標題，將每 10,000 字分一段，共 2 段", preview.Summary);
         Assert.Equal(
-            [new TxtPreviewRow("第 1 段", 1, "12,000 字", false), new TxtPreviewRow("第 2 段", 3, "6,000 字", false)],
+            [new TxtPreviewRow("第 1 段", 1, "12,000 字", false, 0), new TxtPreviewRow("第 2 段", 3, "6,000 字", false, 0)],
             preview.Rows);
     }
 
