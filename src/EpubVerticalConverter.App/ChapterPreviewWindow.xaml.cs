@@ -159,6 +159,8 @@ public partial class ChapterPreviewWindow : Window
         _group = item.Group;
         if (_group == IntroductionItem)
         {
+            // 清單隱藏時不留選取，改標題與刪除才不會作用在看不到的章節
+            ChapterList.UnselectAll();
             ShowList(false);
             ShowContent(_browser!.Introduction!);
         }
@@ -193,7 +195,8 @@ public partial class ChapterPreviewWindow : Window
         var selected = ChapterList.SelectedItems;
         if (selected.Count > 1)
         {
-            ShowContent(new PreviewContent($"已選取 {selected.OfType<TxtPreviewRow>().Count():N0} 個章節", "", []));
+            var chapters = selected.OfType<TxtPreviewRow>().Count();
+            ShowContent(new PreviewContent(chapters > 0 ? $"已選取 {chapters:N0} 個章節" : $"已選取 {selected.Count:N0} 項", "", []));
             return;
         }
         switch (ChapterList.SelectedItem)
@@ -254,7 +257,7 @@ public partial class ChapterPreviewWindow : Window
     private async void OnDelete(object s, RoutedEventArgs e)
     {
         if (!_browser!.CanDelete(Selected)) return;
-        var rows = Selected.Cast<TxtPreviewRow>().ToList();
+        var rows = Selected.OfType<TxtPreviewRow>().ToList();
         if (MessageBox.Show(this, _browser.DeleteConfirmation(rows), "刪除章節", MessageBoxButton.OKCancel, MessageBoxImage.Question)
             != MessageBoxResult.OK) return;
         await EditAsync(browser => browser.Delete(rows));

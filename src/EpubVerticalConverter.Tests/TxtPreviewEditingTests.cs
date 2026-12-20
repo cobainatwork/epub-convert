@@ -120,7 +120,9 @@ public class TxtPreviewEditingTests : IDisposable
         Assert.False(browser.CanRename([]));
         Assert.True(browser.CanDelete([b, volume]));
         Assert.False(browser.CanDelete([]));
-        Assert.False(browser.CanDelete([b, heading]));
+        // 篩選下的範圍選取會帶到組名列：略過組名列，仍可刪除；只有組名列時不行
+        Assert.True(browser.CanDelete([b, heading]));
+        Assert.False(browser.CanDelete([heading]));
         Assert.False(browser.CanRename([heading]));
         Assert.False(browser.CanDelete([new SuspectedHeading(1, "x", "y")]));
     }
@@ -160,6 +162,28 @@ public class TxtPreviewEditingTests : IDisposable
         browser = browser.RestoreAll().Browser;
         Assert.Equal(original, Screen(browser));
         Assert.False(File.Exists(ChapterSettings.PathOf(txt)));
+    }
+
+    [Fact]
+    public void Two_levels_no_chapters_are_left_only_when_the_volumes_are_deleted_too()
+    {
+        var txt = Txt(TwoLevels);
+        var browser = TxtPreviewBrowser.Load(txt, 0);
+        var original = Screen(browser);
+        var all = browser.List(PreviewFilter.All, "第", 0).Items.OfType<TxtPreviewRow>().ToList();
+        var chapters = all.Where(r => !r.IsUpper).ToList();
+
+        Assert.DoesNotContain(NoneLeftText, browser.DeleteConfirmation(chapters));
+        Assert.EndsWith(NoneLeftText, browser.DeleteConfirmation(all));
+
+        browser = browser.Delete(all).Browser;
+        Assert.StartsWith("章節編修後沒有章節", browser.Summary);
+        Assert.All(browser.Groups, g => Assert.EndsWith("段", g.Detail));
+        Assert.False(browser.CanEdit);
+        Assert.Equal(8, browser.CountOf(PreviewFilter.Edited));
+
+        browser = browser.RestoreAll().Browser;
+        Assert.Equal(original, Screen(browser));
     }
 
     /// <summary>三層：部包含卷、卷包含章。</summary>

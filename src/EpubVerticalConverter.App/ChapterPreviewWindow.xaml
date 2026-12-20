@@ -88,29 +88,34 @@
 
     <!-- 「已編修」篩選（§4.6）：組名寫在原標題欄；每筆一個「還原」（對不上的為「移除」） -->
     <GridView x:Key="EditedColumns">
-      <GridViewColumn Header="動作" Width="70" DisplayMemberBinding="{Binding ActionText}"/>
-      <GridViewColumn Header="原標題" Width="260" DisplayMemberBinding="{Binding Text}"/>
-      <GridViewColumn Header="新標題" Width="220" DisplayMemberBinding="{Binding Change}"/>
-      <GridViewColumn Header="行號" Width="100" DisplayMemberBinding="{Binding LineText}"/>
-      <GridViewColumn Header="" Width="200">
+      <!-- 按鈕放最前面：視窗窄時也看得到 -->
+      <GridViewColumn Header="" Width="72">
         <GridViewColumn.CellTemplate>
           <DataTemplate>
-            <StackPanel Orientation="Horizontal">
-              <Button Content="{Binding RestoreText}" Height="26" Width="56"
-                      Click="OnRestore" AutomationProperties.Name="{Binding RestoreText}">
-                <Button.Style>
-                  <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
-                    <Style.Triggers>
-                      <!-- 組名列沒有按鈕 -->
-                      <DataTrigger Binding="{Binding RestoreText, FallbackValue=''}" Value="">
-                        <Setter Property="Visibility" Value="Collapsed"/>
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Button.Style>
-              </Button>
-              <TextBlock Text="{Binding Status}" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-            </StackPanel>
+            <Button Content="{Binding RestoreText}" Height="26" Width="56"
+                    Click="OnRestore" AutomationProperties.Name="{Binding RestoreText}">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                  <Style.Triggers>
+                    <!-- 組名列沒有按鈕 -->
+                    <DataTrigger Binding="{Binding RestoreText, FallbackValue=''}" Value="">
+                      <Setter Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+            </Button>
+          </DataTemplate>
+        </GridViewColumn.CellTemplate>
+      </GridViewColumn>
+      <GridViewColumn Header="動作" Width="64" DisplayMemberBinding="{Binding ActionText}"/>
+      <GridViewColumn Header="原標題" Width="230" DisplayMemberBinding="{Binding Text}"/>
+      <GridViewColumn Header="新標題" Width="200" DisplayMemberBinding="{Binding Change}"/>
+      <GridViewColumn Header="行號" Width="90" DisplayMemberBinding="{Binding LineText}"/>
+      <GridViewColumn Header="狀態" Width="130">
+        <GridViewColumn.CellTemplate>
+          <DataTemplate>
+            <TextBlock Text="{Binding Status}" Foreground="{StaticResource Accent}"/>
           </DataTemplate>
         </GridViewColumn.CellTemplate>
       </GridViewColumn>

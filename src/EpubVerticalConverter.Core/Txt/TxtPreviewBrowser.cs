@@ -113,9 +113,11 @@ public sealed class TxtPreviewBrowser
     /// <summary>§4.5：只選一個章節時才能改標題（組名列、疑似標題、已編修的一筆都不是章節）。</summary>
     public bool CanRename(IReadOnlyCollection<object> selected) => CanEdit && selected.Count == 1 && selected.Single() is TxtPreviewRow;
 
-    /// <summary>§4.5：選取的都是章節時才能刪除，可多選。</summary>
+    /// <summary>
+    /// §4.5：選取的都是章節時才能刪除，可多選。篩選下範圍選取會帶到組名列，略過不算；疑似標題、已編修的一筆不是章節。
+    /// </summary>
     public bool CanDelete(IReadOnlyCollection<object> selected) =>
-        CanEdit && selected.Count > 0 && selected.All(item => item is TxtPreviewRow);
+        CanEdit && selected.Any(item => item is TxtPreviewRow) && selected.All(item => item is TxtPreviewRow or PreviewGroupHeading);
 
     /// <summary>§4.5 刪除前的確認文字：依最下層、上層、多選而不同；刪除後不剩章節時再加一句。</summary>
     public string DeleteConfirmation(IReadOnlyCollection<TxtPreviewRow> rows)
