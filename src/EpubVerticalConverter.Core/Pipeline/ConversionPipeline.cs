@@ -32,7 +32,8 @@ public sealed class ConversionPipeline
         progress.Report("載入 EPUB…");
         using var pkg = EpubPackage.Load(inputEpub);
 
-        using var conv = OpenConverter(opts);
+        var conv = OpenConverter(_tools.OpenCcDataDir, opts.OpenCcConfig);
+        using var _ = conv as IDisposable;
         var textConv = new TextConverter(conv);
         var punct = new PunctuationNormalizer(
             fullWidthPunctuation: opts.FullWidthPunctuation,
@@ -88,9 +89,11 @@ public sealed class ConversionPipeline
         }
     }
 
-    /// <summary>以 opencc-data 目錄 + 選定設定檔名開啟 OpenCC。</summary>
-    private OpenCcCharConverter OpenConverter(ConversionOptions opts)
-        => new(Path.Combine(_tools.OpenCcDataDir, opts.OpenCcConfig));
+    /// <summary>以 opencc-data 目錄 + 選定設定檔名開啟 OpenCC；設定檔名為 null（不轉換規則）時文字原樣輸出。回傳值若可 Dispose，呼叫端用畢須 Dispose。</summary>
+    public static ICharConverter OpenConverter(string openCcDataDir, string? openCcConfig)
+        => openCcConfig is null
+            ? NoCharConversion.Instance
+            : new OpenCcCharConverter(Path.Combine(openCcDataDir, openCcConfig));
 
     /// <summary>就地轉換 XML 容器（NCX）內所有文字節點。</summary>
     private static void ConvertXmlText(XContainer container, ICharConverter conv)

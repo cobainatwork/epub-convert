@@ -10,8 +10,8 @@ public sealed record ConversionOptions
     /// <summary>直排（vertical-rl）。關閉則維持橫排：不套用直排 CSS/OPF 方向、不嵌入字型、不做縱中橫。簡→繁轉換不受影響。</summary>
     public bool Vertical { get; init; } = true;
     public FontChoice Font { get; init; } = FontChoice.Serif;
-    /// <summary>OpenCC 簡轉繁設定檔名（位於 opencc-data）。可選的規則見 <see cref="ConversionRule.All"/>。</summary>
-    public string OpenCcConfig { get; init; } = ConversionRule.Default.OpenCcConfig;
+    /// <summary>OpenCC 簡轉繁設定檔名（位於 opencc-data）；null 表示不轉換字形。可選的規則見 <see cref="ConversionRule.All"/>。</summary>
+    public string? OpenCcConfig { get; init; } = ConversionRule.Default.OpenCcConfig;
     public bool FullWidthPunctuation { get; init; } = true;
     public bool TcyDigits { get; init; } = true;
     public bool NormalizeQuotes { get; init; } = true;

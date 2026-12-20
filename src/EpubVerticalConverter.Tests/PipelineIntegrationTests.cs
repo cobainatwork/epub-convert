@@ -170,6 +170,26 @@ public class PipelineIntegrationTests
     }
 
     [Fact]
+    public void No_conversion_rule_keeps_every_glyph_but_still_normalizes_punctuation_and_goes_vertical()
+    {
+        using var zip = ZipFile.OpenRead(Convert("<p>他说“简体软件”2024年。</p>",
+            EpubOnly with { OpenCcConfig = ConversionRule.NoConversion.OpenCcConfig }));
+
+        var html = ReadEntry(zip, "ch1.xhtml");
+        Assert.Contains("简体软件", html);
+        Assert.Contains("「", html);                       // 標點照常正規化
+        Assert.Contains("class=\"tcy\">2024", html);       // 縱中橫照常
+        Assert.Contains("vertical.css", html);            // 直排照常
+        Assert.Contains(zip.Entries, e => e.FullName.EndsWith("embedded.ttf"));
+
+        Assert.Contains("简体目录", ReadEntry(zip, "toc.ncx"));
+        var opf = ReadEntry(zip, "content.opf");
+        Assert.Contains("简体书名", opf);
+        Assert.Contains("简体作者排序", opf);
+        Assert.Contains("简体注释", ReadEntry(zip, "style.css"));
+    }
+
+    [Fact]
     public void Refuses_to_run_without_any_output_format()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;
