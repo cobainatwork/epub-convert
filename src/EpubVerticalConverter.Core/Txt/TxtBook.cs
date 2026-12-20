@@ -73,10 +73,10 @@ public sealed record TxtBook(
         return counts.Count > 0 ? $"{split}（{string.Join("、", counts)}，可用『預覽章節』查看）" : split;
     }
 
-    /// <summary>章節預覽的摘要（規格 §2.3）。</summary>
+    /// <summary>章節預覽的摘要（章節編修規格 §4.2）；疑似標題的行數在篩選鈕上。</summary>
     public string PreviewSummary() => SplitByLength
         ? $"沒有找到章節標題，將每 {ChapterSplitter.SegmentLength:N0} 字分一段，共 {Chapters.Count:N0} 段"
-        : $"偵測到 {ChapterCounts()}，疑似標題 {Suspects.Count:N0} 行";
+        : $"偵測到 {ChapterCounts()}";
 
     /// <summary>
     /// 章節編修規格 §4.2：依層級由上而下列出各層的數量，以該層最常見的單位命名（例如「3 部、14 卷、1,463 章」）。

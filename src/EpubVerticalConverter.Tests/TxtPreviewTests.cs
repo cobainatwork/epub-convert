@@ -35,7 +35,7 @@ public class TxtPreviewTests : IDisposable
                 new TxtPreviewRow("第四章 終", 18, "2 字", false, 1),
             ],
             preview.Rows);
-        Assert.Equal("偵測到 2 卷、4 章，疑似標題 1 行", preview.Summary);
+        Assert.Equal("偵測到 2 卷、4 章", preview.Summary);
         var suspect = Assert.Single(preview.Suspects);
         Assert.Equal((8, "第二捲書記載了遠古的歷史", "寫法與其他標題不同"), (suspect.LineNumber, suspect.Text, suspect.Reason));
     }
@@ -57,7 +57,7 @@ public class TxtPreviewTests : IDisposable
     {
         var preview = TxtPreview.Load(WriteTxt("第1章 起\n內文\n第2章 承\n內文\n"), 0);
 
-        Assert.Equal("偵測到 2 章，疑似標題 0 行", preview.Summary);
+        Assert.Equal("偵測到 2 章", preview.Summary);
     }
 
     private static string NumberedBook(params int[] numbers) =>

@@ -14,11 +14,10 @@ public sealed record TxtPreview(string Summary, IReadOnlyList<TxtPreviewRow> Row
 {
     /// <exception cref="InvalidDataException">與轉換時相同：編碼不支援、沒有文字，或超過上限。</exception>
     /// <param name="shortThreshold">過短門檻，見 <see cref="ChapterIssues.Of"/>。</param>
-    public static TxtPreview Load(string txtPath, int shortThreshold)
-    {
-        var book = TxtBook.Load(txtPath);
-        return new TxtPreview(book.PreviewSummary(), RowsOf(book, ChapterIssues.Of(book, shortThreshold)), book.Suspects);
-    }
+    public static TxtPreview Load(string txtPath, int shortThreshold) => Of(TxtBook.Load(txtPath), shortThreshold);
+
+    internal static TxtPreview Of(TxtBook book, int shortThreshold) =>
+        new(book.PreviewSummary(), RowsOf(book, ChapterIssues.Of(book, shortThreshold)), book.Suspects);
 
     /// <summary>「預覽章節」按鈕可按：佇列中恰好選取一個 TXT，且沒有轉換進行中。</summary>
     public static bool CanOpen(IReadOnlyCollection<string> selectedPaths, bool converting) =>
