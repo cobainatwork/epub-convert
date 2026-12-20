@@ -342,6 +342,15 @@ public class ChapterEditTests : IDisposable
     [InlineData("""{ "version": 1, "edits": [ { "action": "rename", "original": "第二章 b", "occurrence": 1, "count": 1, "line": 5 } ] }""")]
     [InlineData("""{ "version": 1, "edits": [ { "action": "delete", "original": "第二章 b", "occurrence": 1, "count": 1, "line": 5 }, { "action": "rename", "original": "第二章 b", "occurrence": 1, "count": 1, "line": 5, "newTitle": "x" } ] }""")]
     [InlineData("""{ "version": 1, "edits": [ null ] }""")]
+    // 層級調整：單位重複、層級 < 1、沒有第 1 層、中間有空缺、缺單位或層級
+    [InlineData("""{ "version": 1, "levels": [ { "unit": "章", "level": 1 }, { "unit": "章", "level": 2 } ] }""")]
+    [InlineData("""{ "version": 1, "levels": [ { "unit": "卷", "level": 0 }, { "unit": "章", "level": 1 } ] }""")]
+    [InlineData("""{ "version": 1, "levels": [ { "unit": "卷", "level": 2 }, { "unit": "章", "level": 2 } ] }""")]
+    [InlineData("""{ "version": 1, "levels": [ { "unit": "卷", "level": 1 }, { "unit": "章", "level": 3 } ] }""")]
+    [InlineData("""{ "version": 1, "levels": [ { "level": 1 }, { "unit": "章", "level": 2 } ] }""")]
+    [InlineData("""{ "version": 1, "levels": [ { "unit": "卷" }, { "unit": "章", "level": 1 } ] }""")]
+    [InlineData("""{ "version": 1, "levels": [ null ] }""")]
+    [InlineData("""{ "version": 1, "levels": [] }""")]
     public void An_invalid_settings_file_is_skipped_without_failing_the_book(string json)
     {
         var txt = WriteTxt(Book("第一章 a", "第二章 b"));

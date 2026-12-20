@@ -16,21 +16,30 @@ public sealed record ChapterEdit(
 
 /// <summary>
 /// 套用章節設定檔的結果：套用的筆數、對不上 TXT 而略過的編修、設定檔讀不了而略過、編修後沒有章節（全部刪除）。
+/// <see cref="LevelsApplied"/> 是採用了層級調整；<see cref="LevelsUnmatched"/> 是單位組合已變動、層級調整整組對不上，改用自動判斷。
 /// </summary>
 public sealed record ChapterEditOutcome(
-    int Applied, IReadOnlyList<ChapterEdit> Unmatched, bool Unreadable = false, bool NoChaptersLeft = false)
+    int Applied, IReadOnlyList<ChapterEdit> Unmatched, bool Unreadable = false, bool NoChaptersLeft = false,
+    bool LevelsApplied = false, bool LevelsUnmatched = false)
 {
     public static readonly ChapterEditOutcome None = new(0, []);
 }
 
-/// <summary>讀到的章節設定檔。檔案不存在時沒有編修；<see cref="Unreadable"/> 表示檔案在但讀不了，已略過。</summary>
-public sealed record ChapterSettingsContent(IReadOnlyList<ChapterEdit> Edits, bool Unreadable);
+/// <summary>
+/// 讀到的章節設定檔。檔案不存在時沒有編修；<see cref="Unreadable"/> 表示檔案在但讀不了，已略過。
+/// <see cref="Levels"/> 是層級調整（單位 → 層級，整組）；沒有層級調整時為 null。
+/// </summary>
+public sealed record ChapterSettingsContent(
+    IReadOnlyList<ChapterEdit> Edits, bool Unreadable, IReadOnlyDictionary<string, int>? Levels = null);
 
 /// <summary>章節設定檔（章節編修規格 §6.3）：TXT 旁的 <c>&lt;檔名&gt;.chapters.json</c>，每次編修或還原後立即寫入。</summary>
 public static class ChapterSettings
 {
     public static string PathOf(string txtPath) =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(txtPath))!, Path.GetFileNameWithoutExtension(txtPath) + ".chapters.json");
+
+    /// <summary>層級調整的單位組合與 TXT 不同時的提示（§6.3），預覽與記錄區共用。</summary>
+    public const string LevelsUnmatchedNotice = "層級調整對不上 TXT（單位已變動），已改用自動判斷";
 
     private const int Version = 1;
     private const long MaxBytes = 1024 * 1024;
@@ -43,8 +52,9 @@ public static class ChapterSettings
         try
         {
             if (new FileInfo(path).Length > MaxBytes) return Unreadable;
-            var edits = JsonSerializer.Deserialize<FileJson>(File.ReadAllText(path))?.ValidEdits();
-            return edits is null ? Unreadable : new(edits, Unreadable: false);
+            var file = JsonSerializer.Deserialize<FileJson>(File.ReadAllText(path));
+            if (file?.ValidEdits() is not { } edits || !file.TryValidLevels(out var levels)) return Unreadable;
+            return new(edits, Unreadable: false, levels);
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -68,7 +78,7 @@ public static class ChapterSettings
         var edit = EditAt(UneditedSplit(txtPath), lineNumber, ChapterEditAction.Rename, title);
         var current = Read(txtPath);
         var others = WithoutSameChapter(current.Edits, edit);
-        return Write(txtPath, current, title == edit.Original ? others : [.. others, edit]);
+        return Write(txtPath, current, title == edit.Original ? others : [.. others, edit], current.Levels);
     }
 
     /// <summary>
@@ -85,20 +95,68 @@ public static class ChapterSettings
             var edit = EditAt(split, line, ChapterEditAction.Delete, newTitle: null);
             edits = [.. WithoutSameChapter(edits, edit), edit];
         }
-        return Write(txtPath, current, edits);
+        return Write(txtPath, current, edits, current.Levels);
     }
 
-    /// <summary>還原一筆編修（含對不上 TXT 的）。還原到沒有編修時刪除檔案。</summary>
+    /// <summary>還原一筆編修（含對不上 TXT 的）。還原到沒有編修且沒有層級調整時刪除檔案。</summary>
     public static string? Remove(string txtPath, ChapterEdit edit)
     {
         var current = Read(txtPath);
-        return Write(txtPath, current, [.. current.Edits.Where(e => e != edit)]);
+        return Write(txtPath, current, [.. current.Edits.Where(e => e != edit)], current.Levels);
     }
 
-    /// <summary>全部還原：刪除章節設定檔，回到程式自動切分的結果。</summary>
-    public static string? RemoveAll(string txtPath) => Write(txtPath, Read(txtPath), []);
+    /// <summary>
+    /// 層級調整（§5.3）：記錄這本書偵測到的所有單位與各自的層級（整組），之後依這組層級重新切分。
+    /// 既有的改標題與刪除不改寫；同名數因此改變的會對不上（確定前可用 <see cref="UnmatchedAfterLevels"/> 試算）。
+    /// </summary>
+    /// <exception cref="ArgumentException">單位不到 2 個、單位與偵測到的不同，或組合不合法（<see cref="LevelProblem"/>）。</exception>
+    public static string? SetLevels(string txtPath, IReadOnlyDictionary<string, int> levels)
+    {
+        var units = UneditedSplit(txtPath).Units;
+        if (units.Count < 2) throw new ArgumentException("偵測到的單位不到 2 個，沒有可調整的組合。", nameof(levels));
+        if (!levels.Keys.ToHashSet().SetEquals(units.Select(u => u.Unit)))
+            throw new ArgumentException("單位與這本書偵測到的不同。", nameof(levels));
+        if (LevelProblem(levels) is { } problem) throw new ArgumentException(problem, nameof(levels));
+        var current = Read(txtPath);
+        return Write(txtPath, current, current.Edits, levels);
+    }
 
-    private static ChapterSplit UneditedSplit(string txtPath) => ChapterSplitter.Split(TxtBook.ReadLines(txtPath));
+    /// <summary>還原為自動判斷：移除層級調整，改標題與刪除保留。</summary>
+    public static string? RemoveLevels(string txtPath)
+    {
+        var current = Read(txtPath);
+        return Write(txtPath, current, current.Edits, levels: null);
+    }
+
+    /// <summary>
+    /// 層級組合不合法的原因（§5.3、§6.3），合法時為 null：層級 ≥ 1、至少一個單位在第 1 層、層級中間沒有空缺。
+    /// 每個單位只出現一次由字典保證；檔案中的重複在讀取時檢查。
+    /// </summary>
+    public static string? LevelProblem(IReadOnlyDictionary<string, int> levels)
+    {
+        if (levels.Values.Any(level => level < 1)) return "層級須為 1 以上。";
+        if (!levels.Values.Contains(1)) return "至少要有一個單位在第 1 層。";
+        var missing = Enumerable.Range(1, levels.Values.Max()).Except(levels.Values).FirstOrDefault();
+        return missing > 0 ? $"層級中間不可有空缺（沒有第 {missing} 層）。" : null;
+    }
+
+    /// <summary>
+    /// 試算改用 <paramref name="levels"/>（null 為還原為自動判斷）後，有幾筆目前套用得上的改標題與刪除將對不上（§5.3，確定前提示）。
+    /// </summary>
+    public static int UnmatchedAfterLevels(string txtPath, IReadOnlyDictionary<string, int>? levels)
+    {
+        var lines = TxtBook.ReadLines(txtPath);
+        var current = Read(txtPath);
+        var before = ChapterSplitter.Split(lines, current.Edits, current.Levels).Edits.Unmatched;
+        return ChapterSplitter.Split(lines, current.Edits, levels).Edits.Unmatched.Except(before).Count();
+    }
+
+    /// <summary>全部還原：刪除章節設定檔（含層級調整），回到程式自動切分的結果。</summary>
+    public static string? RemoveAll(string txtPath) => Write(txtPath, Read(txtPath), [], levels: null);
+
+    /// <summary>依層級調整（若有）切分、不套用改標題與刪除：預覽列的行號與同名順位都以它為準。</summary>
+    private static ChapterSplit UneditedSplit(string txtPath) =>
+        ChapterSplitter.Split(TxtBook.ReadLines(txtPath), levels: Read(txtPath).Levels);
 
     /// <summary>在未編修的切分結果中，找出標題在 <paramref name="lineNumber"/> 行的章節，算出它的同名順位。</summary>
     private static ChapterEdit EditAt(ChapterSplit split, int lineNumber, ChapterEditAction action, string? newTitle)
@@ -118,10 +176,11 @@ public static class ChapterSettings
         [.. edits.Where(e => (e.Original, e.Occurrence) != (edit.Original, edit.Occurrence))];
 
     /// <summary>
-    /// 先寫到同資料夾的暫存檔，完成後再取代正式檔，寫到一半失敗不會留下損毀的正式檔。沒有任何編修時刪除檔案，不留空設定檔。
-    /// 原檔讀不了時，先改名為 .bak 再寫。
+    /// 先寫到同資料夾的暫存檔，完成後再取代正式檔，寫到一半失敗不會留下損毀的正式檔。
+    /// 沒有任何編修且沒有層級調整時刪除檔案，不留空設定檔。原檔讀不了時，先改名為 .bak 再寫。
     /// </summary>
-    private static string? Write(string txtPath, ChapterSettingsContent current, IReadOnlyList<ChapterEdit> edits)
+    private static string? Write(
+        string txtPath, ChapterSettingsContent current, IReadOnlyList<ChapterEdit> edits, IReadOnlyDictionary<string, int>? levels)
     {
         var path = PathOf(txtPath);
         var temp = path + ".tmp";
@@ -133,12 +192,17 @@ public static class ChapterSettings
                 File.Move(path, path + ".bak", overwrite: true);
                 notice = $"原章節設定檔無法讀取，已另存為 {Path.GetFileName(path)}.bak";
             }
-            if (edits.Count == 0)
+            if (edits.Count == 0 && levels is null)
             {
                 File.Delete(path);
                 return notice;
             }
-            var file = new FileJson { Version = Version, Edits = [.. edits.Select(EditJson.Of)] };
+            var file = new FileJson
+            {
+                Version = Version,
+                Levels = levels?.Select(l => new LevelJson { Unit = l.Key, Level = l.Value }).ToList<LevelJson?>(),
+                Edits = [.. edits.Select(EditJson.Of)],
+            };
             File.WriteAllText(temp, JsonSerializer.Serialize(file, JsonOptions), new UTF8Encoding(false));
             File.Move(temp, path, overwrite: true);
             return notice;
@@ -160,7 +224,24 @@ public static class ChapterSettings
     private sealed class FileJson
     {
         [JsonPropertyName("version")] public int? Version { get; set; }
+        [JsonPropertyName("levels")] public List<LevelJson?>? Levels { get; set; }
         [JsonPropertyName("edits")] public List<EditJson?>? Edits { get; set; }
+
+        /// <summary>
+        /// 層級調整（§6.3）：每個單位只出現一次、層級 ≥ 1、至少一個在第 1 層、中間沒有空缺。沒有 levels 欄位時為 null（沒有層級調整）。
+        /// 存成陣列而非物件，重複的單位才看得出來。
+        /// </summary>
+        public bool TryValidLevels(out IReadOnlyDictionary<string, int>? levels)
+        {
+            levels = null;
+            if (Levels is null) return true;
+            if (Levels.Any(l => string.IsNullOrWhiteSpace(l?.Unit) || l.Level is null)
+                || Levels.DistinctBy(l => l!.Unit).Count() != Levels.Count)
+                return false;
+            var byUnit = Levels.ToDictionary(l => l!.Unit!, l => l!.Level!.Value);
+            levels = byUnit;
+            return LevelProblem(byUnit) is null;
+        }
 
         /// <summary>任一欄位不符就整個檔案不用（回傳 null）。沒有 edits 欄位視為沒有編修（之後的層級調整可以單獨存在）。</summary>
         public List<ChapterEdit>? ValidEdits()
@@ -171,6 +252,12 @@ public static class ChapterSettings
             var valid = edits.Select(e => e!).ToList();
             return valid.DistinctBy(e => (e.Original, e.Occurrence)).Count() == valid.Count ? valid : null;
         }
+    }
+
+    private sealed class LevelJson
+    {
+        [JsonPropertyName("unit")] public string? Unit { get; set; }
+        [JsonPropertyName("level")] public int? Level { get; set; }
     }
 
     private sealed class EditJson

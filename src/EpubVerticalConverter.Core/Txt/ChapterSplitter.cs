@@ -15,7 +15,13 @@ internal sealed record ChapterSplit(
 {
     public ChapterEditOutcome Edits { get; init; } = ChapterEditOutcome.None;
     public List<string> DeletedBeforeFirst { get; init; } = [];
+    public IReadOnlyList<ChapterUnit> Units { get; init; } = [];
 }
+
+/// <summary>
+/// 層級調整的一列（章節編修規格 §5.3）：偵測到的單位、採用的標題數（編修前）、目前層級（自動判斷或層級調整，未移除空層）。
+/// </summary>
+public sealed record ChapterUnit(string Unit, int Count, int Level);
 
 /// <summary>
 /// 依規格 §4 做章節切分：先掃全書找出候選行並統計版面與寫法的規律，再逐行決定採用與否。
@@ -55,14 +61,21 @@ internal static class ChapterSplitter
     }
 
     /// <param name="edits">章節設定檔的改標題與刪除，在切分之後套用（章節編修規格 §6），不改變其他章節的判斷。</param>
-    public static ChapterSplit Split(IReadOnlyList<string> lines, IReadOnlyList<ChapterEdit>? edits = null)
+    /// <param name="levels">
+    /// 章節設定檔的層級調整（§3.3）。單位組合與偵測到的完全相同時取代包含關係判斷的層級，否則整組對不上、改用自動判斷。
+    /// </param>
+    public static ChapterSplit Split(
+        IReadOnlyList<string> lines, IReadOnlyList<ChapterEdit>? edits = null, IReadOnlyDictionary<string, int>? levels = null)
     {
         var candidates = FindCandidates(lines);
         var rejected = new Dictionary<int, string>();
         RejectByLayout(lines, candidates, rejected);
         RejectLoneAttached(candidates, rejected);
 
+        // 偵測到的單位：參與層級判斷的候選行的單位，與層級無關，所以套用層級調整後再讀一次仍相同
         var levelOf = LevelsByContainment(candidates.Where(c => c.Unit is not null && !rejected.ContainsKey(c.Index)).ToList());
+        var levelsMatch = levels is not null && levelOf.Keys.ToHashSet().SetEquals(levels.Keys);
+        if (levelsMatch) levelOf = new Dictionary<string, int>(levels!);
         var numbered = candidates.Where(c => c.Unit is not null && levelOf.ContainsKey(c.Unit)).ToList();
         RejectByStyle(numbered.GroupBy(c => levelOf[c.Unit!]), rejected);
         var sequenceOf = AcceptNumberingTopDown(numbered, levelOf, rejected);
@@ -72,18 +85,27 @@ internal static class ChapterSplitter
             .Select(c => new SuspectedHeading(c.Index + 1, c.Text, rejected[c.Index])).ToList();
         edits ??= [];
         var editOf = MatchEdits(headings, edits);
-        var outcome = new ChapterEditOutcome(editOf.Count, [.. edits.Except(editOf.Values)]);
+        var outcome = new ChapterEditOutcome(editOf.Count, [.. edits.Except(editOf.Values)],
+            LevelsApplied: levelsMatch, LevelsUnmatched: levels is not null && !levelsMatch);
+        var units = UnitsOf(levelOf, candidates, headings);
         if (headings.Count == 0)
-            return new ChapterSplit([], SplitByLength(lines), suspects, SplitByLength: true) { Edits = outcome };
+            return new ChapterSplit([], SplitByLength(lines), suspects, SplitByLength: true) { Edits = outcome, Units = units };
 
         // 層級依編修前的標題決定：上層章節底下的章節全刪了仍是上層章節（§1.5）
-        var levels = WithoutEmptyLevels(levelOf, headings);
+        var keptLevels = WithoutEmptyLevels(levelOf, headings);
         var kept = WithEdits(headings, editOf);
         // §6.2 全部刪除後與一開始就沒有標題的 TXT 相同
         return kept.Count == 0
-            ? new ChapterSplit([], SplitByLength(lines), suspects, SplitByLength: true) { Edits = outcome with { NoChaptersLeft = true } }
-            : SplitAtHeadings(lines, kept, headings[0].Index, levels, sequenceOf, suspects) with { Edits = outcome };
+            ? new ChapterSplit([], SplitByLength(lines), suspects, SplitByLength: true) { Edits = outcome with { NoChaptersLeft = true }, Units = units }
+            : SplitAtHeadings(lines, kept, headings[0].Index, keptLevels, sequenceOf, suspects) with { Edits = outcome, Units = units };
     }
+
+    /// <summary>層級調整的單位列表：依層級、再依首次出現的順序；數量是採用的標題數（編修前），所有標題都沒被採用的單位為 0。</summary>
+    private static List<ChapterUnit> UnitsOf(Dictionary<string, int> levelOf, List<Candidate> candidates, List<Candidate> headings) =>
+    [
+        .. levelOf.OrderBy(u => u.Value).ThenBy(u => candidates.First(c => c.Unit == u.Key).Index)
+            .Select(u => new ChapterUnit(u.Key, headings.Count(h => h.Unit == u.Key), u.Value)),
+    ];
 
     /// <summary>拿掉刪除的標題、換上新標題；被刪除的標題行在 <see cref="SplitAtHeadings"/> 中照常當內文。</summary>
     private static List<Candidate> WithEdits(List<Candidate> headings, Dictionary<int, ChapterEdit> editOf) =>

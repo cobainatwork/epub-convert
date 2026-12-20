@@ -34,6 +34,14 @@ public sealed record TxtBook(
     /// <summary>章節設定檔的套用結果。</summary>
     public ChapterEditOutcome Edits { get; init; } = ChapterEditOutcome.None;
 
+    /// <summary>偵測到的單位、數量與目前層級（層級調整用，章節編修規格 §5.3）。</summary>
+    public IReadOnlyList<ChapterUnit> Units { get; init; } = [];
+
+    /// <summary>
+    /// 單位不到 2 個（只有一個單位、只有具名式標題）時沒有可調的組合（§4.2）；沒有章節（含全部刪除後）時不提供（§1.4）。
+    /// </summary>
+    public bool CanAdjustLevels => !SplitByLength && Units.Count >= 2;
+
     private const long MaxFileBytes = 200L * 1024 * 1024;
     // 每卷、每章、每段一個檔案；EPUB 處理上限是 10,000 個檔案，留空間給目錄、樣式、字型等
     private const int MaxChapters = 9_000;
@@ -50,7 +58,7 @@ public sealed record TxtBook(
 
         // 結果永遠由「TXT → 切分 → 套用編修」重新計算（章節編修規格 §8），預覽與轉換都走這裡
         var settings = ChapterSettings.Read(txtPath);
-        var split = ChapterSplitter.Split(ReadLines(txtPath), settings.Edits);
+        var split = ChapterSplitter.Split(ReadLines(txtPath), settings.Edits, settings.Levels);
         var (introduction, chapters, suspects, splitByLength) = split;
 
         if (introduction.Count == 0 && chapters.Count == 0)
@@ -63,6 +71,7 @@ public sealed record TxtBook(
         return new TxtBook(title, author, introductionPage, chapters, suspects, splitByLength)
         {
             Edits = split.Edits with { Unreadable = settings.Unreadable },
+            Units = split.Units,
         };
     }
 
@@ -81,14 +90,23 @@ public sealed record TxtBook(
         return counts.Count > 0 ? $"{split}（{string.Join("、", counts)}，可用『預覽章節』查看）" : split;
     }
 
-    /// <summary>記錄區另起一行的章節設定檔套用結果（章節編修規格 §5.4）；沒有設定檔時為 null。</summary>
-    public string? EditSummary() => Edits switch
+    /// <summary>
+    /// 記錄區另起的章節設定檔套用結果（章節編修規格 §5.4）；沒有設定檔時沒有。
+    /// 層級調整算一筆，寫「（含層級調整）」；單位組合變動時另起一行提示已改用自動判斷。
+    /// </summary>
+    public IEnumerable<string> EditSummary()
     {
-        { Unreadable: true } => "章節設定檔無法讀取，已略過",
-        { Applied: 0, Unmatched.Count: 0 } => null,
-        { Unmatched.Count: 0 } e => $"套用章節編修 {e.Applied:N0} 筆",
-        var e => $"套用章節編修 {e.Applied:N0} 筆，{e.Unmatched.Count:N0} 筆對不上 TXT，已略過",
-    };
+        if (Edits.Unreadable)
+        {
+            yield return "章節設定檔無法讀取，已略過";
+            yield break;
+        }
+        if (Edits.LevelsUnmatched) yield return ChapterSettings.LevelsUnmatchedNotice;
+        var applied = Edits.Applied + (Edits.LevelsApplied ? 1 : 0);
+        if (applied == 0 && Edits.Unmatched.Count == 0) yield break;
+        var summary = $"套用章節編修 {applied:N0} 筆{(Edits.LevelsApplied ? "（含層級調整）" : "")}";
+        yield return Edits.Unmatched.Count == 0 ? summary : $"{summary}，{Edits.Unmatched.Count:N0} 筆對不上 TXT，已略過";
+    }
 
     /// <summary>章節預覽的摘要（規格 §2.3）。</summary>
     public string PreviewSummary() => SplitByLength

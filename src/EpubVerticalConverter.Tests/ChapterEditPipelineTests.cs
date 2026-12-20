@@ -118,6 +118,49 @@ public class ChapterEditPipelineTests : IDisposable
     }
 
     [Fact]
+    public void A_two_level_adjustment_and_a_rename_are_converted_and_counted_together_in_the_log()
+    {
+        var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b"));
+        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
+        ChapterSettings.Rename(txt, Line(2), "第二章 新名");
+
+        var (zip, log) = Convert(txt);
+        using var _ = zip;
+
+        Assert.Equal(["第一卷 甲", "  第一章 a", "  第二章 新名"], Toc(zip));
+        Assert.Contains(Documents(zip), d => d.Descendants(Xhtml + "h2").Any(h => h.Value == "第二章 新名"));
+        Assert.Contains("套用章節編修 2 筆（含層級調整）", log);
+    }
+
+    [Fact]
+    public void A_three_level_adjustment_alone_is_converted_and_logged_as_one_edit()
+    {
+        var txt = WriteTxt(Book("第一部 天", "第一卷 甲", "第一章 a", "第二卷 乙", "第一章 b"));
+        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["部"] = 1, ["卷"] = 2, ["章"] = 3 });
+
+        var (zip, log) = Convert(txt);
+        using var _ = zip;
+
+        Assert.Equal(["第一部 天", "  第一卷 甲", "    第一章 a", "  第二卷 乙", "    第一章 b"], Toc(zip));
+        Assert.Contains("套用章節編修 1 筆（含層級調整）", log);
+    }
+
+    [Fact]
+    public void A_level_adjustment_whose_units_changed_is_reported_and_automatic_levels_are_used()
+    {
+        var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b"));
+        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
+        File.WriteAllText(txt, Book("第一章 a", "第二章 b"), new UTF8Encoding(false));
+
+        var (zip, log) = Convert(txt);
+        using var _ = zip;
+
+        Assert.Equal(["第一章 a", "第二章 b"], Toc(zip));
+        Assert.Contains("層級調整對不上 TXT（單位已變動），已改用自動判斷", log);
+        Assert.DoesNotContain(log, l => l.StartsWith("套用章節編修"));
+    }
+
+    [Fact]
     public void A_book_whose_chapters_are_all_deleted_is_converted_split_by_length()
     {
         var txt = WriteTxt("簡介。\n" + Book("第一章 a", "第二章 b"));

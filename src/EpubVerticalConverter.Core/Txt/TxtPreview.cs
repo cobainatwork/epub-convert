@@ -15,6 +15,12 @@ public sealed record TxtPreview(string Summary, IReadOnlyList<TxtPreviewRow> Row
 {
     public ChapterEditOutcome Edits { get; init; } = ChapterEditOutcome.None;
 
+    /// <summary>層級調整用的單位、數量與目前層級，見 <see cref="TxtBook.Units"/>。</summary>
+    public IReadOnlyList<ChapterUnit> Units { get; init; } = [];
+
+    /// <summary>見 <see cref="TxtBook.CanAdjustLevels"/>。</summary>
+    public bool CanAdjustLevels { get; init; }
+
     /// <exception cref="InvalidDataException">與轉換時相同：編碼不支援、沒有文字，或超過上限。</exception>
     /// <param name="shortThreshold">過短門檻，見 <see cref="ChapterIssues.Of"/>。</param>
     public static TxtPreview Load(string txtPath, int shortThreshold)
@@ -23,6 +29,8 @@ public sealed record TxtPreview(string Summary, IReadOnlyList<TxtPreviewRow> Row
         return new TxtPreview(book.PreviewSummary(), RowsOf(book, ChapterIssues.Of(book, shortThreshold)), book.Suspects)
         {
             Edits = book.Edits,
+            Units = book.Units,
+            CanAdjustLevels = book.CanAdjustLevels,
         };
     }
 
