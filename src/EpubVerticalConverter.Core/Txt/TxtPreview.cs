@@ -3,9 +3,9 @@ namespace EpubVerticalConverter.Core.Txt;
 /// <summary>
 /// 章節預覽的一列：簡介頁、章節或段。<see cref="LineNumber"/> 是標題在 TXT 中的行號（簡介頁沒有）；
 /// <see cref="Detail"/> 對上層章節是其下最下層章節的數量，其餘是字數（不含標題與空白字元）。
-/// <see cref="Depth"/> 是在目錄中的深度（最外層為 0）。<see cref="Problem"/> 是問題欄的文字（章節編修規格 §4.4），沒有問題時為空字串。
+/// <see cref="Level"/> 是在目錄中的層級（最外層為第 1 層），與電子書的標題元素一致。<see cref="Problem"/> 是問題欄的文字（章節編修規格 §4.4），沒有問題時為空字串。
 /// </summary>
-public sealed record TxtPreviewRow(string Title, int? LineNumber, string Detail, bool IsUpper, int Depth, string Problem = "");
+public sealed record TxtPreviewRow(string Title, int? LineNumber, string Detail, bool IsUpper, int Level, string Problem = "");
 
 /// <summary>
 /// 章節預覽（規格 §2.3）：與轉換共用 <see cref="TxtBook.Load"/> 的切分結果（已套用章節設定檔），標題照 TXT 原文或新標題、不套轉換規則。
@@ -41,21 +41,21 @@ public sealed record TxtPreview(string Summary, IReadOnlyList<TxtPreviewRow> Row
     {
         var rows = new List<TxtPreviewRow>();
         if (book.Introduction.Count > 0)
-            rows.Add(new TxtPreviewRow(TxtEpubWriter.IntroductionTitle, null, CharCountDetail(book.Introduction), false, 0));
+            rows.Add(new TxtPreviewRow(TxtEpubWriter.IntroductionTitle, null, CharCountDetail(book.Introduction), false, 1));
         // 上層章節的章數照目錄的巢狀算（章節編修規格 §7），以最下層的單位稱呼
         var lowestName = TxtBook.LevelName(book.Chapters.Where(c => !c.IsUpper));
-        AddRows(TxtEpubWriter.Nest(book.Chapters, c => c.Level, c => c.IsUpper), 0);
+        AddRows(TxtEpubWriter.Nest(book.Chapters, c => c.Level, c => c.IsUpper), 1);
         return rows;
 
-        void AddRows(List<TxtEpubWriter.TocNode<TxtChapter>> nodes, int depth)
+        void AddRows(List<TxtEpubWriter.TocNode<TxtChapter>> nodes, int level)
         {
             foreach (var (chapter, children) in nodes)
             {
                 var detail = chapter.IsUpper
                     ? $"{LowestUnder(children):N0} {lowestName}"
                     : CharCountDetail(chapter.Paragraphs);
-                rows.Add(new TxtPreviewRow(chapter.Title, chapter.LineNumber, detail, chapter.IsUpper, depth, ProblemOf(chapter.LineNumber, issues, book.Edits)));
-                AddRows(children, depth + 1);
+                rows.Add(new TxtPreviewRow(chapter.Title, chapter.LineNumber, detail, chapter.IsUpper, level, ProblemOf(chapter.LineNumber, issues, book.Edits)));
+                AddRows(children, level + 1);
             }
         }
     }

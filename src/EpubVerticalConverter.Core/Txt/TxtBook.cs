@@ -98,7 +98,7 @@ public sealed record TxtBook(
     {
         if (Edits.Unreadable)
         {
-            yield return "章節設定檔無法讀取，已略過";
+            yield return ChapterSettings.UnreadableNotice;
             yield break;
         }
         if (Edits.LevelsUnmatched) yield return ChapterSettings.LevelsUnmatchedNotice;

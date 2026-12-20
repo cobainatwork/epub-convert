@@ -143,7 +143,7 @@ public class TxtPreviewBrowserTests : IDisposable
         Assert.Equal([0, 0, 2], listing.Counts);
         Assert.Null(listing.IndexOfGroup(1));
         // 上層章節列在全部列出時依層級縮排
-        Assert.Equal([0, 1, 2, 2, 2, 2, 2], browser.List(PreviewFilter.All, "", group: 1).Items.Cast<TxtPreviewRow>().Take(7).Select(r => r.Depth));
+        Assert.Equal([1, 2, 3, 3, 3, 3, 3], browser.List(PreviewFilter.All, "", group: 1).Items.Cast<TxtPreviewRow>().Take(7).Select(r => r.Level));
     }
 
     [Fact]

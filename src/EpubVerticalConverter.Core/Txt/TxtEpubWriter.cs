@@ -32,7 +32,7 @@ internal static class TxtEpubWriter
         """;
 
     /// <param name="Number">閱讀順序，從 1 起算；也是檔名、manifest id 與 NCX playOrder 的編號。</param>
-    /// <param name="Level">層級，決定標題元素（第 1 層 h1，最多 h6）。</param>
+    /// <param name="Level">單位的層級，用來排出目錄的巢狀（<see cref="Nest{T}"/>）；標題元素依巢狀後的實際層級。</param>
     /// <param name="IsUpper">扉頁：目錄中其後層級較低的項目掛在它底下。</param>
     private sealed record Section(int Number, string Title, IReadOnlyList<string> Paragraphs, int Level, bool IsUpper)
     {
@@ -57,9 +57,8 @@ internal static class TxtEpubWriter
             File.Copy(cover.ImagePath, Path.Combine(opfDir, cover.FileName));
             CoverPageDocument(book.Title, cover).Save(Path.Combine(opfDir, CoverPageFileName));
         }
-        foreach (var section in sections)
-            ChapterDocument(section).Save(Path.Combine(opfDir, section.FileName));
         var toc = TableOfContents(sections);
+        SaveChapterDocuments(opfDir, toc, level: 1);
         NavDocument(book.Title, toc).Save(Path.Combine(opfDir, NavFileName));
         NcxDocument(book.Title, identifier, toc).Save(Path.Combine(opfDir, NcxFileName));
         PackageDocument(book, cover, identifier, sections).Save(Path.Combine(opfDir, "content.opf"));
@@ -67,7 +66,7 @@ internal static class TxtEpubWriter
 
     /// <summary>
     /// 簡介頁（有開頭文字時）接著每個章節或每段一頁，也是目錄的項目。不丟掉任何文字。
-    /// 簡介頁的標題元素與最下層章節相同。
+    /// 簡介頁在最前面，一定在目錄最外層。
     /// </summary>
     private static List<Section> SectionsOf(TxtBook book)
     {
@@ -143,11 +142,21 @@ internal static class TxtEpubWriter
             new XElement(Xhtml + "body", new XAttribute("class", "cover"),
                 new XElement(Xhtml + "img", new XAttribute("src", cover.FileName), new XAttribute("alt", "封面"))));
 
-    private static XDocument ChapterDocument(Section section) =>
+    /// <summary>標題元素依在目錄中的層級（章節編修規格 §7）：第 1 層 h1，依此類推，最多 h6。</summary>
+    private static void SaveChapterDocuments(string opfDir, List<TocNode<Section>> nodes, int level)
+    {
+        foreach (var (section, children) in nodes)
+        {
+            ChapterDocument(section, level).Save(Path.Combine(opfDir, section.FileName));
+            SaveChapterDocuments(opfDir, children, level + 1);
+        }
+    }
+
+    private static XDocument ChapterDocument(Section section, int level) =>
         XhtmlDocument(
             HeadWithBaseCss(section.Title),
             new XElement(Xhtml + "body",
-                new XElement(Xhtml + $"h{Math.Min(section.Level, 6)}", section.Title),
+                new XElement(Xhtml + $"h{Math.Min(level, 6)}", section.Title),
                 section.Paragraphs.Select(p => new XElement(Xhtml + "p", p))));
 
     private static XDocument NavDocument(string bookTitle, List<TocNode<Section>> toc) =>

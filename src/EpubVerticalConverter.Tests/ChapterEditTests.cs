@@ -100,7 +100,7 @@ public class ChapterEditTests : IDisposable
 
     /// <summary>預覽列寫成「縮排＋標題」，上層章節加「*」：看目錄的巢狀。</summary>
     private static string[] Tree(string txt) =>
-        TxtPreview.Load(txt, shortThreshold: 0).Rows.Select(r => new string(' ', r.Depth * 2) + r.Title + (r.IsUpper ? "*" : "")).ToArray();
+        TxtPreview.Load(txt, shortThreshold: 0).Rows.Select(r => new string(' ', (r.Level - 1) * 2) + r.Title + (r.IsUpper ? "*" : "")).ToArray();
 
     [Fact]
     public void Deleting_an_upper_chapter_moves_its_own_text_to_the_previous_chapter_and_its_chapters_to_the_previous_upper_chapter()
@@ -198,7 +198,7 @@ public class ChapterEditTests : IDisposable
         Assert.True(TxtBook.Load(txt).SplitByLength);
 
         var edits = ChapterSettings.Read(txt).Edits;
-        void Undo(string original) => ChapterSettings.Remove(txt, edits.Single(e => e.Original == original));
+        void Undo(string original) => ChapterSettings.Restore(txt, edits.Single(e => e.Original == original));
 
         Undo("第一章 a");
         Assert.Equal(["簡介", "第一章 a"], Tree(txt));
@@ -219,7 +219,7 @@ public class ChapterEditTests : IDisposable
         ChapterSettings.Rename(txt, Line(0), "第一章 新名");
         ChapterSettings.Delete(txt, [Line(1)]);
 
-        ChapterSettings.RemoveAll(txt);
+        ChapterSettings.RestoreAll(txt);
 
         Assert.False(File.Exists(ChapterSettings.PathOf(txt)));
         Assert.Equal(["第一章 a", "第二章 b"], Titles(TxtBook.Load(txt)));

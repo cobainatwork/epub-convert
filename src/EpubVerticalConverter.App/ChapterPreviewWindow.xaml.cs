@@ -194,32 +194,7 @@ public partial class ChapterPreviewWindow : Window
     private void OnRowSelected(object s, SelectionChangedEventArgs e)
     {
         RefreshEditButtons();
-        var selected = ChapterList.SelectedItems;
-        if (selected.Count > 1)
-        {
-            var chapters = selected.OfType<TxtPreviewRow>().Count();
-            ShowContent(new PreviewContent(chapters > 0 ? $"已選取 {chapters:N0} 個章節" : $"已選取 {selected.Count:N0} 項", "", []));
-            return;
-        }
-        switch (ChapterList.SelectedItem)
-        {
-            case TxtPreviewRow row:
-                ShowContent(_browser!.ContentOf(row));
-                break;
-            case SuspectedHeading suspect:
-                ShowContent(new PreviewContent(suspect.Text, $"第 {suspect.LineNumber:N0} 行・{suspect.Reason}", []));
-                break;
-            case EditedRow edited:
-                var change = edited.Change.Length > 0 ? $"為「{edited.Change}」" : "";
-                ShowContent(new PreviewContent(edited.Text, $"{edited.LineText}・{edited.ActionText}{change}", []));
-                break;
-            case LevelEditRow level:
-                ShowContent(new PreviewContent(level.Text, $"{level.ActionText}為「{level.Change}」", []));
-                break;
-            default:
-                ShowContent(new PreviewContent("", "", []));
-                break;
-        }
+        ShowContent(_browser!.ContentOf(ChapterList.SelectedItems.Cast<object>().ToList()));
     }
 
     private void ShowContent(PreviewContent content)
@@ -390,13 +365,13 @@ public partial class ChapterPreviewWindow : Window
     }
 }
 
-/// <summary>清單依層級縮排：每深一層多縮一格。</summary>
-public sealed class DepthIndentConverter : IValueConverter
+/// <summary>清單依層級縮排：第 1 層不縮排，每下一層多縮一格。</summary>
+public sealed class LevelIndentConverter : IValueConverter
 {
     private const double Step = 20;
 
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
-        new Thickness(value is int depth ? depth * Step : 0, 0, 0, 0);
+        new Thickness(value is int level ? (level - 1) * Step : 0, 0, 0, 0);
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
         throw new NotSupportedException();

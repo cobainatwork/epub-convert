@@ -60,6 +60,45 @@ public class ChapterEditPipelineTests : IDisposable
     private static List<XDocument> Documents(ZipArchive zip) =>
         zip.Entries.Where(e => e.Name.StartsWith('c') && e.Name.EndsWith(".xhtml")).OrderBy(e => e.Name).Select(e => Xml(zip, e.FullName)).ToList();
 
+    /// <summary>每頁的「標題:標題元素」，依閱讀順序，略過書名頁。</summary>
+    private static string[] Headings(ZipArchive zip) =>
+        Documents(zip).Select(d => d.Descendants().Single(e => e.Name.LocalName is ['h', >= '1' and <= '6']))
+            .Select(h => $"{h.Value}:{h.Name.LocalName}").ToArray();
+
+    [Fact]
+    public void Heading_elements_follow_the_table_of_contents_after_deleting_every_top_level_chapter_of_a_three_level_book()
+    {
+        var txt = WriteTxt(Book(
+            "第一部 天", "第一卷 起", "第一章 a", "第二章 b", "第二卷 承", "第一章 c",
+            "第二部 地", "第一卷 轉", "第一章 d", "第二卷 合", "第一章 e"));
+        ChapterSettings.Delete(txt, [Line(0), Line(6)]);
+
+        var (zip, _) = Convert(txt);
+        using var _z = zip;
+
+        Assert.Equal(
+            ["簡介", "第一卷 起", "  第一章 a", "  第二章 b", "第二卷 承", "  第一章 c", "第一卷 轉", "  第一章 d", "第二卷 合", "  第一章 e"],
+            Toc(zip));
+        // 刪除的第一部標題與內文併入簡介頁（§6.2）
+        Assert.Equal(
+            ["簡介:h1", "第一卷 起:h1", "第一章 a:h2", "第二章 b:h2", "第二卷 承:h1", "第一章 c:h2", "第一卷 轉:h1", "第一章 d:h2", "第二卷 合:h1", "第一章 e:h2"],
+            Headings(zip));
+    }
+
+    [Fact]
+    public void Heading_elements_follow_the_table_of_contents_after_deleting_the_first_volume_of_a_two_level_book()
+    {
+        // 第一行是簡介（之後的行號都多 1）；刪除第一卷後，其下兩章與簡介都在目錄最外層
+        var txt = WriteTxt("前言。\n" + Book("第一卷 甲", "第一章 a", "第二章 b", "第二卷 乙", "第三章 c"));
+        ChapterSettings.Delete(txt, [Line(0) + 1]);
+
+        var (zip, _) = Convert(txt);
+        using var _z = zip;
+
+        Assert.Equal(["簡介", "第一章 a", "第二章 b", "第二卷 乙", "  第三章 c"], Toc(zip));
+        Assert.Equal(["簡介:h1", "第一章 a:h1", "第二章 b:h1", "第二卷 乙:h1", "第三章 c:h2"], Headings(zip));
+    }
+
     [Fact]
     public void A_two_level_book_is_converted_with_its_renamed_and_deleted_chapters()
     {

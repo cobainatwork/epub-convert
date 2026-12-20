@@ -15,7 +15,7 @@ public sealed record PreviewGroupHeading(string Title, int Group)
     // 與章節列、疑似標題列同名的欄位，清單的欄位繫結才不必分型別：組名寫在標題欄（或該行文字欄）、粗體、不縮排、沒有色條
     public string Text => Title;
     public bool IsUpper => true;
-    public int Depth => 0;
+    public int Level => 1;
     public string Problem => "";
 }
 
@@ -110,13 +110,13 @@ public sealed class TxtPreviewBrowser
         Reloaded(ChapterSettings.Delete(_txtPath, [.. rows.Select(r => r.LineNumber!.Value)]));
 
     /// <summary>§4.6 還原一筆（對不上 TXT 的則是移除這一筆），順序不限。</summary>
-    public (TxtPreviewBrowser Browser, string? Notice) Restore(EditedRow row) => Reloaded(ChapterSettings.Remove(_txtPath, row.Edit));
+    public (TxtPreviewBrowser Browser, string? Notice) Restore(EditedRow row) => Reloaded(ChapterSettings.Restore(_txtPath, row.Edit));
 
     /// <summary>§5.3「還原為自動判斷」與 §4.6 還原（或移除）層級調整那一筆；改標題與刪除保留。</summary>
-    public (TxtPreviewBrowser Browser, string? Notice) RestoreLevels() => Reloaded(ChapterSettings.RemoveLevels(_txtPath));
+    public (TxtPreviewBrowser Browser, string? Notice) RestoreLevels() => Reloaded(ChapterSettings.RestoreLevels(_txtPath));
 
     /// <summary>§4.6 全部還原：刪除章節設定檔，回到程式自動切分的結果。</summary>
-    public (TxtPreviewBrowser Browser, string? Notice) RestoreAll() => Reloaded(ChapterSettings.RemoveAll(_txtPath));
+    public (TxtPreviewBrowser Browser, string? Notice) RestoreAll() => Reloaded(ChapterSettings.RestoreAll(_txtPath));
 
     /// <summary>§5.3 層級調整：依這組層級重新切分，再套用改標題與刪除。</summary>
     /// <exception cref="ArgumentException">組合不合法，或單位與偵測到的不同。</exception>
@@ -144,7 +144,7 @@ public sealed class TxtPreviewBrowser
     public bool HasLevelAdjustment => _book.Edits.Levels is not null;
 
     /// <summary>章節設定檔的狀態提示（§6.3）：讀不了而略過、層級調整對不上；沒有時為 null。</summary>
-    public string? Notice => _book.Edits.Unreadable ? "章節設定檔無法讀取，已略過"
+    public string? Notice => _book.Edits.Unreadable ? ChapterSettings.UnreadableNotice
         : _book.Edits.LevelsUnmatched ? ChapterSettings.LevelsUnmatchedNotice
         : null;
 
@@ -216,6 +216,28 @@ public sealed class TxtPreviewBrowser
         var original = _book.Edits.AppliedAt.TryGetValue(line, out var edit) ? $"・原標題：{edit.Original}" : "";
         return new PreviewContent(row.Title, $"第 {line:N0} 行・{row.Detail}{original}",
             paragraphs.Count == 0 ? ["（沒有內文）"] : paragraphs.Take(ContentParagraphs).ToList());
+    }
+
+    /// <summary>
+    /// §4.5 清單選取後的內容預覽：多選時「已選取 N 個章節」（組名列不算；都不是章節時「已選取 N 項」），
+    /// 單選依章節、疑似標題、已編修的一筆而定；沒有選取或選到組名列時是空白。
+    /// </summary>
+    public PreviewContent ContentOf(IReadOnlyCollection<object> selected)
+    {
+        if (selected.Count > 1)
+        {
+            var chapters = selected.OfType<TxtPreviewRow>().Count();
+            return new PreviewContent(chapters > 0 ? $"已選取 {chapters:N0} 個章節" : $"已選取 {selected.Count:N0} 項", "", []);
+        }
+        return selected.SingleOrDefault() switch
+        {
+            TxtPreviewRow row => ContentOf(row),
+            SuspectedHeading suspect => new PreviewContent(suspect.Text, $"第 {suspect.LineNumber:N0} 行・{suspect.Reason}", []),
+            EditedRow edited => new PreviewContent(edited.Text,
+                $"{edited.LineText}・{edited.ActionText}{(edited.Change.Length > 0 ? $"為「{edited.Change}」" : "")}", []),
+            LevelEditRow level => new PreviewContent(level.Text, $"{level.ActionText}為「{level.Change}」", []),
+            _ => new PreviewContent("", "", []),
+        };
     }
 
     /// <summary>
@@ -298,18 +320,21 @@ public sealed class TxtPreviewBrowser
             && _chapterAt[row.LineNumber!.Value].Number?.Value == ChineseNumber.Parse(search));
 
     /// <summary>
-    /// §4.3：兩層以上每個第 1 層章節一組，之前的章節自成「（第一個○之前）」；一層每 100 個章節一組；沒有章節每 100 段一組。
+    /// §4.3：兩層以上每個第 1 層的上層章節一組，之前的章節自成「（第一個○之前）」；一層每 100 個章節一組；沒有章節每 100 段一組。
     /// </summary>
     private static List<PreviewGroup> GroupsOf(TxtBook book)
     {
         var chapters = book.Chapters;
         var lowestName = book.SplitByLength ? "段" : TxtBook.LevelName(chapters.Where(c => !c.IsUpper));
         List<(string Name, int FirstLine)> starts;
-        if (chapters.Any(c => c.IsUpper))
+        // 以剩下的最上層單位分組：刪光「部」之後是卷。這些章節一定在目錄最外層；在它們之前的上層章節（第一部之前的卷）歸入「之前」那組
+        var upper = chapters.Where(c => c.IsUpper).ToList();
+        if (upper.Count > 0)
         {
-            var tops = chapters.Where(c => c.IsUpper && c.Level == 1).ToList();
+            var topLevel = upper.Min(c => c.Level);
+            var tops = upper.Where(c => c.Level == topLevel).ToList();
             starts = tops.Select(c => (c.Title, c.LineNumber)).ToList();
-            if (chapters[0] is { IsUpper: false } or { Level: > 1 })
+            if (chapters[0].LineNumber != tops[0].LineNumber)
                 starts.Insert(0, ($"（第一{TxtBook.LevelName(tops)}之前）", chapters[0].LineNumber));
         }
         else

@@ -7,7 +7,7 @@ public sealed record SuspectedHeading(int LineNumber, string Text, string Reason
 
 /// <summary>
 /// 章節切分的結果。<see cref="Chapters"/> 依閱讀順序列出章節或段；<see cref="SplitByLength"/> 表示找不到標題而改依長度分段。
-/// <see cref="Introduction"/> 是第一個標題之前的段落；<see cref="DeletedBeforeFirst"/> 是第一個保留的章節之前、被刪除章節的標題行與內文，
+/// <see cref="Introduction"/> 是第一個標題之前的段落；<see cref="DeletedBeforeFirst"/> 是第一個保留的章節之前、被刪除章節的章節標題與內文，
 /// 接在簡介頁之後，不拿來找書名行與作者行。
 /// </summary>
 internal sealed record ChapterSplit(
@@ -111,7 +111,7 @@ internal static class ChapterSplitter
             .Select(u => new ChapterUnit(u.Key, headings.Count(h => h.Unit == u.Key), u.Value)),
     ];
 
-    /// <summary>拿掉刪除的標題、換上新標題；被刪除的標題行在 <see cref="SplitAtHeadings"/> 中照常當內文。</summary>
+    /// <summary>拿掉刪除的標題、換上新標題；被刪除的章節標題在 <see cref="SplitAtHeadings"/> 中照常當內文。</summary>
     private static List<Candidate> WithEdits(List<Candidate> headings, Dictionary<int, ChapterEdit> editOf) =>
     [
         .. headings
@@ -364,7 +364,7 @@ internal static class ChapterSplitter
     }
 
     /// <summary>
-    /// 每個採用的標題開始新的章節；第一個標題之前的段落歸入 introduction。未採用的候選行與被刪除的標題行照常是內文。
+    /// 每個採用的標題開始新的章節；第一個標題之前的段落歸入 introduction。未採用的候選行與被刪除的章節標題照常是內文。
     /// 被刪除的第一個章節（<paramref name="firstHeading"/> 起）接在簡介頁之後，另外放（§6.2）。
     /// 具名式標題在最下層（章節編修規格 §1.5）；只有具名式標題的書只有一層。
     /// </summary>

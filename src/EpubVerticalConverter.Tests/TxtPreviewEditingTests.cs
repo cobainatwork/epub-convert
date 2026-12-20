@@ -127,6 +127,29 @@ public class TxtPreviewEditingTests : IDisposable
         Assert.False(browser.CanDelete([new SuspectedHeading(1, "x", "y")]));
     }
 
+    private static string Shown(PreviewContent content) => $"{content.Title}|{content.Info}|{string.Join("/", content.Paragraphs)}";
+
+    [Fact]
+    public void Content_preview_depends_on_what_is_selected()
+    {
+        var browser = TxtPreviewBrowser.Load(Txt(TwoLevels), 0);
+        browser = browser.Rename(Row(browser, "第2章 b"), "第2章 新b").Browser;
+        browser = browser.Delete([Row(browser, "第3章 c")]).Browser;
+        var a = Row(browser, "第1章 a");
+        var heading = new PreviewGroupHeading("第一卷 起", 0);
+
+        Assert.Equal("第1章 a|第 6 行・3 字|內文。", Shown(browser.ContentOf([a])));
+        Assert.Equal("已選取 2 個章節||", Shown(browser.ContentOf([a, Row(browser, "第2章 新b"), heading])));
+        Assert.Equal("已選取 2 項||", Shown(browser.ContentOf([heading, heading])));
+        Assert.Equal("第三章 x|第 12 行・孤立|", Shown(browser.ContentOf([new SuspectedHeading(12, "第三章 x", "孤立")])));
+        Assert.Equal("第2章 b|第 9 行・改標題為「第2章 新b」|", Shown(browser.ContentOf([EditOf(browser, "第2章 b")])));
+        Assert.Equal("第3章 c|第 12 行・刪除|", Shown(browser.ContentOf([EditOf(browser, "第3章 c")])));
+        Assert.Equal("卷、章|層級調整為「卷 第 1 層、章 第 2 層」|",
+            Shown(browser.ContentOf([new LevelEditRow(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 }, false)])));
+        Assert.Equal("||", Shown(browser.ContentOf([])));
+        Assert.Equal("||", Shown(browser.ContentOf([heading])));
+    }
+
     private static EditedRow EditOf(TxtPreviewBrowser browser, string original) =>
         browser.List(PreviewFilter.Edited, "", 0).Items.OfType<EditedRow>().Single(e => e.Text == original);
 
@@ -135,7 +158,7 @@ public class TxtPreviewEditingTests : IDisposable
     [
         browser.Summary, browser.LevelText ?? "-", $"編修 {browser.CountOf(PreviewFilter.Edited)}",
         .. browser.Groups.SelectMany((g, i) => new[] { $"# {g.Name}|{g.Detail}" }.Concat(
-            browser.List(PreviewFilter.All, "", i).Items.Cast<TxtPreviewRow>().Select(r => $"{r.Title}|{r.Detail}|{r.Depth}|{r.Problem}"))),
+            browser.List(PreviewFilter.All, "", i).Items.Cast<TxtPreviewRow>().Select(r => $"{r.Title}|{r.Detail}|{r.Level}|{r.Problem}"))),
     ];
 
     [Fact]
@@ -214,6 +237,29 @@ public class TxtPreviewEditingTests : IDisposable
             Assert.Equal(Screen(WithEdits(remaining)), Screen(browser));
         }
         Assert.Equal(original, Screen(browser));
+    }
+
+    [Fact]
+    public void Three_levels_deleting_every_top_level_chapter_groups_by_the_volumes_now_at_the_top()
+    {
+        var browser = TxtPreviewBrowser.Load(Txt(ThreeLevels), 0);
+
+        browser = browser.Delete([Row(browser, "第一部 甲"), Row(browser, "第二部 乙")]).Browser;
+
+        Assert.Equal(["第一卷 子|2 章", "第二卷 丑|2 章", "第三卷 寅|2 章", "第四卷 卯|2 章"], browser.Groups.Select(g => $"{g.Name}|{g.Detail}"));
+        // 卷在目錄最外層，章在其下
+        Assert.Equal(["第一卷 子|1", "第1章 a|2", "第2章 b|2"],
+            browser.List(PreviewFilter.All, "", 0).Items.Cast<TxtPreviewRow>().Select(r => $"{r.Title}|{r.Level}"));
+    }
+
+    [Fact]
+    public void Two_levels_deleting_every_volume_groups_every_100_chapters_like_one_level()
+    {
+        var browser = TxtPreviewBrowser.Load(Txt(TwoLevels), 0);
+
+        browser = browser.Delete([Row(browser, "第一卷 起"), Row(browser, "第二卷 承")]).Browser;
+
+        Assert.Equal(["第 1–6 章|6 章"], browser.Groups.Select(g => $"{g.Name}|{g.Detail}"));
     }
 
     /// <summary>另一份副本上只做 <paramref name="originals"/> 這幾筆編修（與上面相同的內容）。</summary>

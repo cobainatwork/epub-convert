@@ -44,6 +44,9 @@ public static class ChapterSettings
     public static string PathOf(string txtPath) =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(txtPath))!, Path.GetFileNameWithoutExtension(txtPath) + ".chapters.json");
 
+    /// <summary>章節設定檔讀不了而略過時的提示（§6.3），預覽與記錄區共用。</summary>
+    public const string UnreadableNotice = "章節設定檔無法讀取，已略過";
+
     /// <summary>層級調整的單位組合與 TXT 不同時的提示（§6.3），預覽與記錄區共用。</summary>
     public const string LevelsUnmatchedNotice = "層級調整對不上 TXT（單位已變動），已改用自動判斷";
 
@@ -105,7 +108,7 @@ public static class ChapterSettings
     }
 
     /// <summary>還原一筆編修（含對不上 TXT 的）。還原到沒有編修且沒有層級調整時刪除檔案。</summary>
-    public static string? Remove(string txtPath, ChapterEdit edit)
+    public static string? Restore(string txtPath, ChapterEdit edit)
     {
         var current = Read(txtPath);
         return Write(txtPath, current, [.. current.Edits.Where(e => e != edit)], current.Levels);
@@ -128,7 +131,7 @@ public static class ChapterSettings
     }
 
     /// <summary>還原為自動判斷：移除層級調整，改標題與刪除保留。</summary>
-    public static string? RemoveLevels(string txtPath)
+    public static string? RestoreLevels(string txtPath)
     {
         var current = Read(txtPath);
         return Write(txtPath, current, current.Edits, levels: null);
@@ -158,7 +161,7 @@ public static class ChapterSettings
     }
 
     /// <summary>全部還原：刪除章節設定檔（含層級調整），回到程式自動切分的結果。</summary>
-    public static string? RemoveAll(string txtPath) => Write(txtPath, Read(txtPath), [], levels: null);
+    public static string? RestoreAll(string txtPath) => Write(txtPath, Read(txtPath), [], levels: null);
 
     /// <summary>依層級調整（若有）切分、不套用改標題與刪除：預覽列的行號與同名順位都以它為準。</summary>
     private static ChapterSplit UneditedSplit(string txtPath) =>

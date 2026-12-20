@@ -120,7 +120,7 @@ public class ChapterLevelAdjustmentTests : IDisposable
         ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
         ChapterSettings.Rename(txt, Line(1), "第一章 新名");
 
-        ChapterSettings.RemoveLevels(txt);
+        ChapterSettings.RestoreLevels(txt);
 
         var book = TxtBook.Load(txt);
         Assert.All(book.Chapters, c => Assert.Equal(1, c.Level));
@@ -128,7 +128,7 @@ public class ChapterLevelAdjustmentTests : IDisposable
         Assert.False(book.Edits.LevelsApplied);
         Assert.Null(ChapterSettings.Read(txt).Levels);
 
-        ChapterSettings.RemoveAll(txt);
+        ChapterSettings.RestoreAll(txt);
         Assert.False(File.Exists(ChapterSettings.PathOf(txt)));
     }
 
@@ -139,10 +139,10 @@ public class ChapterLevelAdjustmentTests : IDisposable
         ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
         ChapterSettings.Delete(txt, [Line(2)]);
 
-        ChapterSettings.Remove(txt, Assert.Single(ChapterSettings.Read(txt).Edits));
+        ChapterSettings.Restore(txt, Assert.Single(ChapterSettings.Read(txt).Edits));
         Assert.Equal(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 }, ChapterSettings.Read(txt).Levels);
 
-        ChapterSettings.RemoveLevels(txt);
+        ChapterSettings.RestoreLevels(txt);
         Assert.False(File.Exists(ChapterSettings.PathOf(txt)));
     }
 
@@ -265,7 +265,7 @@ public class ChapterLevelAdjustmentTests : IDisposable
 
         var preview = TxtPreview.Load(txt, ChapterIssues.DefaultShortThreshold);
 
-        Assert.Equal([0, 1, 1], preview.Rows.Select(r => r.Depth));
+        Assert.Equal([1, 2, 2], preview.Rows.Select(r => r.Level));
         Assert.Equal(TxtBook.Load(txt).Units, preview.Units);
         Assert.True(preview.CanAdjustLevels);
         Assert.True(preview.Edits.LevelsApplied);

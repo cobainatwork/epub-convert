@@ -183,7 +183,9 @@ public class TxtPipelineTests : IDisposable
         Assert.Empty(volumePage.Descendants(Xhtml + "h2"));
         Assert.Empty(volumePage.Descendants(Xhtml + "p"));
         Assert.Equal("第二卷 歸來", documents[5].Descendants(Xhtml + "h1").Single().Value);
-        Assert.Equal(["楔子", "第一章 起", "第二章 承", "第一章 轉"],
+        // 標題元素依目錄層級（章節編修規格 §7）：第一卷之前的楔子在第 1 層，是 h1
+        Assert.Equal("楔子", documents[1].Descendants(Xhtml + "h1").Single().Value);
+        Assert.Equal(["第一章 起", "第二章 承", "第一章 轉"],
             documents.Where(d => d.Descendants(Xhtml + "h2").Any()).Select(d => d.Descendants(Xhtml + "h2").Single().Value));
 
         // NCX 兩層：卷在第一層、其章在卷之下；第一卷之前的具名式標題在第一層
@@ -239,7 +241,7 @@ public class TxtPipelineTests : IDisposable
              "第二部 地", "  第四卷 轉", "    第四章 d", "    第五章 e", "  第五卷 合", "    第六章 f"],
             NcxTree(ncx.Descendants(Ncx + "navMap").Single()));
 
-        // 每個節點指向自己的頁面；頁面的標題元素依層級：部 h1、卷 h2、章與具名式 h3
+        // 每個節點指向自己的頁面；頁面的標題元素依目錄層級：部 h1、卷 h2、章 h3，第一部之前的楔子在第 1 層是 h1
         var points = ncx.Descendants(Ncx + "navPoint").ToList();
         Assert.Equal(Enumerable.Range(1, 14), points.Select(p => (int)p.Attribute("playOrder")!));
         var headings = points.Select(p =>
@@ -249,7 +251,7 @@ public class TxtPipelineTests : IDisposable
             return $"{heading.Value}:{heading.Name.LocalName}";
         });
         Assert.Equal(
-            ["楔子:h3", "第一部 天:h1", "第一卷 起:h2", "第一章 a:h3", "第二章 b:h3", "第二卷 空:h2", "第三卷 承:h2", "第三章 c:h3",
+            ["楔子:h1", "第一部 天:h1", "第一卷 起:h2", "第一章 a:h3", "第二章 b:h3", "第二卷 空:h2", "第三卷 承:h2", "第三章 c:h3",
              "第二部 地:h1", "第四卷 轉:h2", "第四章 d:h3", "第五章 e:h3", "第五卷 合:h2", "第六章 f:h3"],
             headings);
 
@@ -298,8 +300,8 @@ public class TxtPipelineTests : IDisposable
         IEnumerable<string> NcxTree(XElement parent) =>
             parent.Elements(Ncx + "navPoint").SelectMany(p => new[] { p.Element(Ncx + "navLabel")!.Element(Ncx + "text")!.Value }
                 .Concat(NcxTree(p).Select(s => "  " + s)));
-        // 預覽列依深度縮排，攤成同樣的樹
-        var previewTree = preview.Rows.Select(r => new string(' ', 2 * r.Depth) + r.Title).ToList();
+        // 預覽列依層級縮排，攤成同樣的樹
+        var previewTree = preview.Rows.Select(r => new string(' ', 2 * (r.Level - 1)) + r.Title).ToList();
 
         Assert.Equal(NcxTree(ncx.Descendants(Ncx + "navMap").Single()), previewTree);
         Assert.Equal(["簡介", "第一卷 起源", "  第一章 开始", "  第二章 承接", "第二卷 發展", "  第三章 繼續", "  第四章 終"], previewTree);
