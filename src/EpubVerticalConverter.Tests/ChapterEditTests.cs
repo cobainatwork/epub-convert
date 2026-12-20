@@ -100,7 +100,7 @@ public class ChapterEditTests : IDisposable
 
     /// <summary>預覽列寫成「縮排＋標題」，上層章節加「*」：看目錄的巢狀。</summary>
     private static string[] Tree(string txt) =>
-        TxtPreview.Load(txt).Rows.Select(r => new string(' ', r.Depth * 2) + r.Title + (r.IsUpper ? "*" : "")).ToArray();
+        TxtPreview.Load(txt, shortThreshold: 0).Rows.Select(r => new string(' ', r.Depth * 2) + r.Title + (r.IsUpper ? "*" : "")).ToArray();
 
     [Fact]
     public void Deleting_an_upper_chapter_moves_its_own_text_to_the_previous_chapter_and_its_chapters_to_the_previous_upper_chapter()
@@ -185,7 +185,7 @@ public class ChapterEditTests : IDisposable
         Assert.Equal(["第 1 段"], Titles(book));
         Assert.Empty(book.Introduction);
         Assert.Equal(ChapterSplitter.CharCount(text), TotalChars(book));
-        Assert.Equal("章節編修後沒有章節，改為每 10,000 字分一段", book.SplitSummary());
+        Assert.Equal("章節編修後沒有章節，改為每 10,000 字分一段", book.SplitSummary(shortThreshold: 0));
         Assert.Equal("章節編修後沒有章節，將每 10,000 字分一段，共 1 段", book.PreviewSummary());
     }
 
@@ -311,7 +311,7 @@ public class ChapterEditTests : IDisposable
         Assert.True(book.SplitByLength);
         Assert.Equal(0, book.Edits.Applied);
         Assert.Equal(ChapterSettings.Read(txt).Edits, book.Edits.Unmatched);
-        Assert.Equal("沒有找到章節標題，改為每 10,000 字分一段", book.SplitSummary());
+        Assert.Equal("沒有找到章節標題，改為每 10,000 字分一段", book.SplitSummary(shortThreshold: 0));
         Assert.Throws<ArgumentException>(() => ChapterSettings.Delete(txt, [1]));
     }
 
@@ -410,11 +410,26 @@ public class ChapterEditTests : IDisposable
         ChapterSettings.Delete(txt, [Line(2)]);
         File.WriteAllText(txt, Book("第一章 a", "第二章 b", "第三章 c 改過"), new UTF8Encoding(false));
 
-        var preview = TxtPreview.Load(txt);
+        var preview = TxtPreview.Load(txt, shortThreshold: 0);
 
         Assert.Equal(Titles(TxtBook.Load(txt)), preview.Rows.Select(r => r.Title));
         Assert.Equal(["第一章 新名", "第二章 b", "第三章 c 改過"], preview.Rows.Select(r => r.Title));
         Assert.Equal("第三章 c", Assert.Single(preview.Edits.Unmatched).Original);
+    }
+
+    [Fact]
+    public void Duplicate_numbers_are_judged_on_the_edited_book_by_the_original_titles()
+    {
+        var txt = WriteTxt(Book(
+            "第一章 a", "第二章 b", "第三章 c（上）", "第三章 c（下）", "第四章 d", "第三章 又（下）", "第四章 e", "第五章 f"));
+        int[] Duplicated() => [.. ChapterIssues.Of(TxtBook.Load(txt), shortThreshold: 0).Duplicates.Keys.Order()];
+        Assert.Equal([Line(3), Line(4), Line(5), Line(6)], Duplicated());   // 兩個「第三章（下）」、兩個「第四章」
+
+        ChapterSettings.Rename(txt, Line(3), "第三章 改名後沒有括號");   // 改標題不影響比對，仍看原文的（下）
+        Assert.Equal([Line(3), Line(4), Line(5), Line(6)], Duplicated());
+
+        ChapterSettings.Delete(txt, [Line(5)]);   // 刪除後不參與比對
+        Assert.Equal([Line(4), Line(6)], Duplicated());
     }
 
     [Theory]

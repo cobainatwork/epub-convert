@@ -3,9 +3,9 @@ namespace EpubVerticalConverter.Core.Txt;
 /// <summary>
 /// 章節預覽的一列：簡介頁、章節或段。<see cref="LineNumber"/> 是標題在 TXT 中的行號（簡介頁沒有）；
 /// <see cref="Detail"/> 對上層章節是其下最下層章節的數量，其餘是字數（不含標題與空白字元）。
-/// <see cref="Depth"/> 是在目錄中的深度（最外層為 0）。
+/// <see cref="Depth"/> 是在目錄中的深度（最外層為 0）。<see cref="Problem"/> 是問題欄的文字（章節編修規格 §4.4），沒有問題時為空字串。
 /// </summary>
-public sealed record TxtPreviewRow(string Title, int? LineNumber, string Detail, bool IsUpper, int Depth);
+public sealed record TxtPreviewRow(string Title, int? LineNumber, string Detail, bool IsUpper, int Depth, string Problem = "");
 
 /// <summary>
 /// 章節預覽（規格 §2.3）：與轉換共用 <see cref="TxtBook.Load"/> 的切分結果（已套用章節設定檔），標題照 TXT 原文或新標題、不套轉換規則。
@@ -16,17 +16,21 @@ public sealed record TxtPreview(string Summary, IReadOnlyList<TxtPreviewRow> Row
     public ChapterEditOutcome Edits { get; init; } = ChapterEditOutcome.None;
 
     /// <exception cref="InvalidDataException">與轉換時相同：編碼不支援、沒有文字，或超過上限。</exception>
-    public static TxtPreview Load(string txtPath)
+    /// <param name="shortThreshold">過短門檻，見 <see cref="ChapterIssues.Of"/>。</param>
+    public static TxtPreview Load(string txtPath, int shortThreshold)
     {
         var book = TxtBook.Load(txtPath);
-        return new TxtPreview(book.PreviewSummary(), RowsOf(book), book.Suspects) { Edits = book.Edits };
+        return new TxtPreview(book.PreviewSummary(), RowsOf(book, ChapterIssues.Of(book, shortThreshold)), book.Suspects)
+        {
+            Edits = book.Edits,
+        };
     }
 
     /// <summary>「預覽章節」按鈕可按：佇列中恰好選取一個 TXT，且沒有轉換進行中。</summary>
     public static bool CanOpen(IReadOnlyCollection<string> selectedPaths, bool converting) =>
         !converting && selectedPaths.Count == 1 && TxtBook.IsTxt(selectedPaths.First());
 
-    private static List<TxtPreviewRow> RowsOf(TxtBook book)
+    private static List<TxtPreviewRow> RowsOf(TxtBook book, ChapterIssues issues)
     {
         var rows = new List<TxtPreviewRow>();
         if (book.Introduction.Count > 0)
@@ -43,10 +47,25 @@ public sealed record TxtPreview(string Summary, IReadOnlyList<TxtPreviewRow> Row
                 var detail = chapter.IsUpper
                     ? $"{LowestUnder(children):N0} {lowestName}"
                     : CharCountDetail(chapter.Paragraphs);
-                rows.Add(new TxtPreviewRow(chapter.Title, chapter.LineNumber, detail, chapter.IsUpper, depth));
+                rows.Add(new TxtPreviewRow(chapter.Title, chapter.LineNumber, detail, chapter.IsUpper, depth, ProblemOf(chapter.LineNumber, issues)));
                 AddRows(children, depth + 1);
             }
         }
+    }
+
+    /// <summary>
+    /// §4.4：「過短」「編號重複（與第 N 行相同）」；其他同號者兩個以內全列，超過時列前兩個再加總數「等 K 處」。
+    /// </summary>
+    private static string ProblemOf(int line, ChapterIssues issues)
+    {
+        var problems = new List<string>();
+        if (issues.TooShort.Contains(line)) problems.Add("過短");
+        if (issues.Duplicates.TryGetValue(line, out var others))
+        {
+            var listed = string.Join("、", others.Take(2).Select(n => n.ToString("N0")));
+            problems.Add(others.Count > 2 ? $"編號重複（與第 {listed} 行等 {others.Count:N0} 處相同）" : $"編號重複（與第 {listed} 行相同）");
+        }
+        return string.Join("、", problems);
     }
 
     private static int LowestUnder(List<TxtEpubWriter.TocNode<TxtChapter>> nodes) =>

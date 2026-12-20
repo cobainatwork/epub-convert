@@ -8,9 +8,18 @@ namespace EpubVerticalConverter.Core.Txt;
 /// <see cref="Level"/> 是層級（第 1 層最上層；具名式標題與長度分段在最下層）。
 /// <see cref="IsUpper"/> 為上層章節（有扉頁），其段落是它與下一個標題之間的文字。
 /// <see cref="Unit"/> 是單位（「卷」「章」「Chapter」…）；具名式標題與長度分段為 null。
+/// <see cref="Number"/> 是切分時標題原文的編號；具名式標題與長度分段為 null。
 /// </summary>
 public sealed record TxtChapter(
-    string Title, IReadOnlyList<string> Paragraphs, int LineNumber = 0, int Level = 1, bool IsUpper = false, string? Unit = null);
+    string Title, IReadOnlyList<string> Paragraphs, int LineNumber = 0, int Level = 1, bool IsUpper = false, string? Unit = null,
+    ChapterNumber? Number = null);
+
+/// <summary>
+/// 章節的編號（章節編修規格 §5.2）。<see cref="Sequence"/> 是所屬編號序列一段的代號（該段第一個標題的行號），
+/// 同一層在已採用的上層章節後重編時開新的一段；<see cref="Part"/> 是同號上下章的「上」「中」「下」「續」，沒有時為 null。
+/// 三者都相同的章節即編號重複。都在切分時記下，所以改標題、刪除上層章節不影響比對。
+/// </summary>
+public sealed record ChapterNumber(int Sequence, int Value, string? Part);
 
 /// <summary>
 /// 讀進來並完成章節切分的 TXT。<see cref="Introduction"/> 是第一個卷或章標題之前、要印在簡介頁的段落
@@ -57,14 +66,19 @@ public sealed record TxtBook(
         };
     }
 
-    /// <summary>記錄區的章節切分摘要（規格 §2.4）。</summary>
-    public string SplitSummary()
+    /// <summary>記錄區的章節切分摘要（章節編修規格 §5.4）：帶出問題數，沒有問題時不寫括號。</summary>
+    /// <param name="shortThreshold">過短門檻，見 <see cref="ChapterIssues.Of"/>。</param>
+    public string SplitSummary(int shortThreshold)
     {
-        if (SplitByLength)
-            return $"{NoChaptersReason}，改為每 {ChapterSplitter.SegmentLength:N0} 字分一段";
-        return Suspects.Count > 0
-            ? $"偵測到 {ChapterCounts()}（疑似標題 {Suspects.Count:N0} 行未採用，可用『預覽章節』查看）"
+        var issues = ChapterIssues.Of(this, shortThreshold);
+        var counts = new List<string>();
+        if (issues.TooShort.Count > 0) counts.Add($"過短 {issues.TooShort.Count:N0} 章");
+        if (issues.Duplicates.Count > 0) counts.Add($"編號重複 {issues.Duplicates.Count:N0} 章");
+        if (Suspects.Count > 0) counts.Add($"疑似標題 {Suspects.Count:N0} 行");
+        var split = SplitByLength
+            ? $"{NoChaptersReason}，改為每 {ChapterSplitter.SegmentLength:N0} 字分一段"
             : $"偵測到 {ChapterCounts()}";
+        return counts.Count > 0 ? $"{split}（{string.Join("、", counts)}，可用『預覽章節』查看）" : split;
     }
 
     /// <summary>記錄區另起一行的章節設定檔套用結果（章節編修規格 §5.4）；沒有設定檔時為 null。</summary>

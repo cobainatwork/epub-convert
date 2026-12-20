@@ -79,7 +79,7 @@ public class ChapterEditPipelineTests : IDisposable
         // 刪除的章節併入前一章
         var third = Documents(zip).Single(d => d.Descendants(Xhtml + "h2").Any(h => h.Value == "第三章 c"));
         Assert.Equal(["「第三章 c」的內文。", "第四章 d", "「第四章 d」的內文。"], third.Descendants(Xhtml + "p").Select(p => p.Value));
-        Assert.Equal(["偵測到 2 卷、3 章", "套用章節編修 3 筆"], log.SkipWhile(l => !l.StartsWith("偵測到")).Take(2));
+        Assert.Equal(["偵測到 2 卷、3 章（過短 3 章，可用『預覽章節』查看）", "套用章節編修 3 筆"], log.SkipWhile(l => !l.StartsWith("偵測到")).Take(2));
     }
 
     [Fact]

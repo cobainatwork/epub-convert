@@ -31,7 +31,7 @@ public sealed class ConversionPipeline
         if (!opts.HasOutput)
             throw new ArgumentException("至少須選取一種輸出格式（OutputEpub 或 OutputMobi）。");
 
-        using var pkg = OpenSource(input, progress);
+        using var pkg = OpenSource(input, opts.ShortChapterThreshold, progress);
 
         var conv = OpenConverter(_tools.OpenCcDataDir, opts.OpenCcConfig);
         using var _ = conv as IDisposable;
@@ -78,7 +78,7 @@ public sealed class ConversionPipeline
     }
 
     /// <summary>把來源檔放進暫存工作目錄：EPUB 解壓縮，TXT 切章後直接寫出書的檔案。</summary>
-    private static EpubPackage OpenSource(string input, IProgress<string> progress)
+    private static EpubPackage OpenSource(string input, int shortChapterThreshold, IProgress<string> progress)
     {
         if (!TxtBook.IsTxt(input))
         {
@@ -88,7 +88,7 @@ public sealed class ConversionPipeline
 
         progress.Report("讀取 TXT…");
         var book = TxtBook.Load(input);
-        progress.Report(book.SplitSummary());
+        progress.Report(book.SplitSummary(shortChapterThreshold));
         if (book.EditSummary() is { } edits) progress.Report(edits);
         var cover = TxtCover.Find(input, progress);
         return EpubPackage.Create(workDir => TxtEpubWriter.WriteTo(workDir, book, cover));

@@ -205,10 +205,10 @@ public class ChapterLevelTests : IDisposable
     {
         Assert.Equal("偵測到 2 部、4 卷、6 章", Load(Book(
             "第一部 天", "第一卷 起", "第一章 a", "第二章 b", "第二卷 承", "第三章 c",
-            "第二部 地", "第三卷 轉", "第四章 d", "第四卷 合", "第五章 e", "第六章 f")).SplitSummary());
+            "第二部 地", "第三卷 轉", "第四章 d", "第四卷 合", "第五章 e", "第六章 f")).SplitSummary(0));
         // 同一層的章與回合併計數；具名式算在最下層
-        Assert.Equal("偵測到 4 章", Load(Book("序", "第一章 a", "第二回 b", "第三章 c")).SplitSummary());
-        Assert.Equal("偵測到 2 章", Load(Book("序", "後記")).SplitSummary());
-        Assert.Equal("偵測到 3 章", Load(Book("Chapter 1", "Chapter 2", "Chapter 3")).SplitSummary());
+        Assert.Equal("偵測到 4 章", Load(Book("序", "第一章 a", "第二回 b", "第三章 c")).SplitSummary(0));
+        Assert.Equal("偵測到 2 章", Load(Book("序", "後記")).SplitSummary(0));
+        Assert.Equal("偵測到 3 章", Load(Book("Chapter 1", "Chapter 2", "Chapter 3")).SplitSummary(0));
     }
 }
