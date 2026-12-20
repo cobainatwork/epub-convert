@@ -3,7 +3,7 @@ namespace EpubVerticalConverter.Core.Pipeline;
 public enum FontChoice { Serif, Sans }
 
 /// <summary>轉換行為選項。</summary>
-public sealed class ConversionOptions
+public sealed record ConversionOptions
 {
     public bool OutputEpub { get; init; } = true;
     public bool OutputMobi { get; init; } = false;

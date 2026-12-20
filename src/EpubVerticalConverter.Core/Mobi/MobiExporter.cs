@@ -6,10 +6,13 @@ public sealed class MobiExporter
     private readonly string _kindleGenExe;
     public MobiExporter(string kindleGenExePath) => _kindleGenExe = kindleGenExePath;
 
+    /// <summary>kindlegen.exe 是否就位。本專案不隨附它，使用者沒放就做不出 MOBI。</summary>
+    public bool IsAvailable => File.Exists(_kindleGenExe);
+
     /// <summary>回傳產生的 .mobi 路徑（與輸入 EPUB 同目錄、同檔名）。</summary>
     public string Convert(string epubPath)
     {
-        if (!File.Exists(_kindleGenExe))
+        if (!IsAvailable)
             throw new FileNotFoundException($"找不到 kindlegen.exe：{_kindleGenExe}");
 
         var outName = Path.GetFileNameWithoutExtension(epubPath) + ".mobi";

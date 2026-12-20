@@ -19,7 +19,7 @@
 - Windows、x64
 - 建置：.NET 10 SDK
 - 執行（框架相依發佈或 `dotnet run`）：**.NET Desktop Runtime 10（x64）** — `windowsdesktop-runtime-10.0.x-win-x64.exe`（WPF 需 `Microsoft.WindowsDesktop.App`；非 ASP.NET Core Runtime、非 SDK）。自含發佈則免裝。
-- **kindlegen.exe**：輸出 MOBI 才需要。Amazon 已停止單獨下載，可由 Kindle Previewer 3 取得；放在 exe 同層或經 UI 指定。**本專案不隨附 kindlegen.exe（授權因素）**，請自備。
+- **kindlegen.exe**：輸出 MOBI 才需要。Amazon 已停止單獨下載，可由 Kindle Previewer 3 取得；放在 exe 同層。勾了 MOBI 卻找不到它時，程式會在記錄區提示，並改為只輸出 EPUB。**本專案不隨附 kindlegen.exe（授權因素）**，請自備。
 
 ## 建置與執行
 

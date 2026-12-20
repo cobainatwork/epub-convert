@@ -115,11 +115,11 @@ public partial class MainWindow : Window
             MessageBox.Show("請至少選一種輸出格式（EPUB 或 MOBI）。"); return;
         }
         BtnConvert.IsEnabled = false;
+        BtnOpenFolder.IsEnabled = false;   // 這一輪有產出才重新啟用，避免開到上一輪的資料夾
         Log.Clear();
 
         var inputs = _inputs.ToList();
         var outDir = _outputDirOverride;
-        _folderToOpen = outDir ?? Path.GetDirectoryName(inputs[0]);
         var logPath = Path.Combine(Base, "logs", $"convert-{DateTime.Now:yyyyMMdd-HHmmss}.log");
         var progress = new Progress<string>(m => Log.AppendText(m + Environment.NewLine));
 
@@ -127,9 +127,10 @@ public partial class MainWindow : Window
         {
             var results = await Task.Run(() =>
                 new BatchConverter(Tools()).Run(inputs, opts, progress, logPath, outDir));
-            BtnOpenFolder.IsEnabled = true;
-            var ok = results.Count(r => r.Success);
-            Log.AppendText($"{Environment.NewLine}成功 {ok} / {results.Count}　日誌：{logPath}{Environment.NewLine}");
+            // 開第一個實際產出的檔案所在的資料夾；整批都沒產出就沒有可開的地方
+            _folderToOpen = results.SelectMany(r => r.Outputs).Select(Path.GetDirectoryName).FirstOrDefault();
+            BtnOpenFolder.IsEnabled = _folderToOpen is not null;
+            Log.AppendText($"{Environment.NewLine}日誌：{logPath}{Environment.NewLine}");
         }
         catch (Exception ex)
         {

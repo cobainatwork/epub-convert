@@ -1,9 +1,11 @@
+using EpubVerticalConverter.Core.Mobi;
+
 namespace EpubVerticalConverter.Core.Pipeline;
 
-/// <summary>單一檔案的批次轉換結果。</summary>
-public sealed record BatchItemResult(string Input, bool Success, string? Error, string? OutputEpub);
+/// <summary>單一檔案的批次轉換結果。Outputs 是這本書實際留下的檔案；失敗時通常為空，但 EPUB 已寫出而 MOBI 沒做成時仍會列出 EPUB。</summary>
+public sealed record BatchItemResult(string Input, bool Success, string? Error, IReadOnlyList<string> Outputs);
 
-/// <summary>批次轉換多個 EPUB：逐檔執行，單檔失敗不中斷其餘，並可同步寫入日誌檔。</summary>
+/// <summary>批次轉換多個 EPUB：逐檔執行，單檔失敗不中斷其餘，並可同步寫入日誌檔。要 MOBI 卻沒有 kindlegen.exe 時，開跑前提示一次並改為輸出 EPUB。</summary>
 public sealed class BatchConverter
 {
     private readonly Toolset _tools;
@@ -26,15 +28,21 @@ public sealed class BatchConverter
             log?.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {message}");
         });
 
+        // 要 MOBI 卻沒有 kindlegen.exe：開跑前提示一次，整批改為輸出 EPUB，不讓每本書轉完才失敗
+        var mobiSkipped = opts.OutputMobi && !new MobiExporter(_tools.KindleGenExePath).IsAvailable;
+        if (mobiSkipped)
+            report.Report($"提示：找不到 kindlegen.exe（{_tools.KindleGenExePath}），這次不產生 MOBI，改為輸出 EPUB。");
+        var effectiveOpts = mobiSkipped ? opts with { OutputEpub = true, OutputMobi = false } : opts;
+
         var results = new List<BatchItemResult>(inputs.Count);
         for (int i = 0; i < inputs.Count; i++)
         {
             report.Report($"[{i + 1}/{inputs.Count}] {Path.GetFileName(inputs[i])}");
-            results.Add(ConvertOne(inputs[i], opts, outputDir, report));
+            results.Add(ConvertOne(inputs[i], effectiveOpts, outputDir, report));
         }
 
         var succeeded = results.Count(r => r.Success);
-        report.Report($"批次完成：成功 {succeeded} / {inputs.Count}");
+        report.Report($"批次完成：成功 {succeeded} / {inputs.Count}" + (mobiSkipped ? "（找不到 kindlegen.exe，未產生 MOBI）" : ""));
         return results;
     }
 
@@ -44,14 +52,14 @@ public sealed class BatchConverter
         try
         {
             var outEpub = PrepareOutputEpubPath(input, opts, outputDir);
-            new ConversionPipeline(_tools).Run(input, outEpub, opts, report);
+            var outputs = new ConversionPipeline(_tools).Run(input, outEpub, opts, report);
             report.Report("  ✓ 完成");
-            return new BatchItemResult(input, true, null, opts.OutputEpub ? outEpub : null);
+            return new BatchItemResult(input, true, null, outputs);
         }
         catch (Exception ex)
         {
             report.Report($"  ✗ 失敗：{ex.Message}");
-            return new BatchItemResult(input, false, ex.Message, null);
+            return new BatchItemResult(input, false, ex.Message, (ex as PartialConversionException)?.KeptOutputs ?? []);
         }
     }
 

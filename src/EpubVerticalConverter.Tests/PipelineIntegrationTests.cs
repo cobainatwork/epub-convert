@@ -182,6 +182,21 @@ public class PipelineIntegrationTests
     }
 
     [Fact]
+    public void Mobi_only_leaves_no_intermediate_epub_when_kindlegen_produces_nothing()
+    {
+        // 拿一支收到這些參數會立刻報錯結束的系統程式頂替 kindlegen：有執行、沒產出
+        var brokenKindlegen = TestEnv.Tools() with { KindleGenExePath = Path.Combine(Environment.SystemDirectory, "hostname.exe") };
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var outEpub = Path.Combine(dir, "out.epub");
+
+        Assert.Throws<InvalidOperationException>(() => new ConversionPipeline(brokenKindlegen).Run(
+            MinimalEpub.Create(dir), outEpub,
+            new ConversionOptions { OutputEpub = false, OutputMobi = true }, new Progress<string>(_ => { })));
+
+        Assert.False(File.Exists(outEpub));
+    }
+
+    [Fact]
     public void Pipeline_with_mobi_only_produces_mobi_and_removes_epub()
     {
         var outEpub = Convert("<p>简体2024</p>", new ConversionOptions { OutputMobi = true, OutputEpub = false });

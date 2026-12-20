@@ -9,6 +9,13 @@ using EpubVerticalConverter.Core.Mobi;
 
 namespace EpubVerticalConverter.Core.Pipeline;
 
+/// <summary>轉換沒有全部完成，但已有檔案留下（例如 EPUB 已寫出、MOBI 沒做成）。</summary>
+public sealed class PartialConversionException(Exception cause, IReadOnlyList<string> keptOutputs)
+    : Exception($"{cause.Message}\n已產出的檔案仍保留：{string.Join("、", keptOutputs.Select(Path.GetFileName))}", cause)
+{
+    public IReadOnlyList<string> KeptOutputs { get; } = keptOutputs;
+}
+
 /// <summary>串接整個直排轉換流程：載入 → 轉繁（內文/目錄/metadata/CSS）→（直排）嵌字型＋注入 CSS → 打包 →（選用）MOBI。</summary>
 public sealed class ConversionPipeline
 {
@@ -17,7 +24,8 @@ public sealed class ConversionPipeline
     private readonly Toolset _tools;
     public ConversionPipeline(Toolset tools) => _tools = tools;
 
-    public void Run(string inputEpub, string outputEpub, ConversionOptions opts, IProgress<string> progress)
+    /// <summary>回傳這次實際留下的檔案（EPUB、MOBI）。MOBI 沒做成而 EPUB 已留下時擲 <see cref="PartialConversionException"/>。</summary>
+    public IReadOnlyList<string> Run(string inputEpub, string outputEpub, ConversionOptions opts, IProgress<string> progress)
     {
         if (!opts.HasOutput)
             throw new ArgumentException("至少須選取一種輸出格式（OutputEpub 或 OutputMobi）。");
@@ -50,14 +58,35 @@ public sealed class ConversionPipeline
         progress.Report("打包 EPUB…");
         pkg.Save(outputEpub);
 
+        var outputs = new List<string>();
+        if (opts.OutputEpub) outputs.Add(outputEpub);
         if (opts.OutputMobi)
         {
             progress.Report("產生 MOBI…");
-            new MobiExporter(_tools.KindleGenExePath).Convert(outputEpub);
-            if (!opts.OutputEpub)
-                File.Delete(outputEpub);
+            try
+            {
+                outputs.Add(ExportMobi(outputEpub, keepEpub: opts.OutputEpub));
+            }
+            catch (Exception ex) when (outputs.Count > 0)
+            {
+                throw new PartialConversionException(ex, outputs);
+            }
         }
         progress.Report("完成。");
+        return outputs;
+    }
+
+    /// <summary>由剛打包好的 EPUB 產生 MOBI。沒要求輸出 EPUB 時它只是中繼檔，不論 MOBI 成敗都刪除。</summary>
+    private string ExportMobi(string epub, bool keepEpub)
+    {
+        try
+        {
+            return new MobiExporter(_tools.KindleGenExePath).Convert(epub);
+        }
+        finally
+        {
+            if (!keepEpub) File.Delete(epub);
+        }
     }
 
     /// <summary>以 opencc-data 目錄 + 選定設定檔名開啟 OpenCC。</summary>
