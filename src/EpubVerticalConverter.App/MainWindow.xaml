@@ -109,8 +109,8 @@
           <!-- 字型 -->
           <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
             <TextBlock Text="字型" Style="{StaticResource SectionLabel}" Width="54"/>
-            <RadioButton x:Name="RbSerif" Content="宋體" IsChecked="True" GroupName="font" Margin="0,0,22,0"/>
-            <RadioButton x:Name="RbSans"  Content="黑體" GroupName="font"/>
+            <RadioButton x:Name="RbSerif" Content="宋體" GroupName="font" Margin="0,0,22,0"/>
+            <RadioButton x:Name="RbSans"  Content="黑體" IsChecked="True" GroupName="font"/>
           </StackPanel>
 
           <Border Height="1" Background="{StaticResource Hairline}" Margin="0,16,0,0"/>
