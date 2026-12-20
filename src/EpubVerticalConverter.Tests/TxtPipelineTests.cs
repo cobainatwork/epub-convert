@@ -266,6 +266,23 @@ public class TxtPipelineTests : IDisposable
     }
 
     [Fact]
+    public void A_book_without_headings_gets_a_flat_table_of_contents_of_segments_with_h1_titles()
+    {
+        var paragraph = new string('字', 6_000);
+        var (zip, log) = Convert(new ConversionOptions { OutputEpub = true, OutputMobi = false },
+            $"{paragraph}\n{paragraph}\n{paragraph}\n", "書.txt");
+        using var _z = zip;
+
+        var ncx = Xml(zip, zip.Entries.Single(e => e.FullName.EndsWith(".ncx")).FullName);
+        var top = ncx.Descendants(Ncx + "navMap").Single().Elements(Ncx + "navPoint").ToList();
+        Assert.Equal(2, top.Count);
+        Assert.Empty(top.SelectMany(p => p.Elements(Ncx + "navPoint")));
+        var opfEntry = zip.Entries.Single(e => e.FullName.EndsWith(".opf")).FullName;
+        Assert.Equal(["第 1 段", "第 2 段"], ChaptersInSpineOrder(zip, opfEntry).Skip(1).Select(d => d.Descendants(Xhtml + "h1").Single().Value));
+        Assert.Contains("沒有找到章節標題，改為每 10,000 字分一段", log);
+    }
+
+    [Fact]
     public void Chapter_preview_lists_the_same_sections_as_the_converted_book()
     {
         const string text = "這本書的開頭。\n\n第一卷 起源\n\n第一章 开始\n內文\n\n第二捲書記載了遠古的歷史\n\n第二章 承接\n內文\n\n第二卷 發展\n\n第三章 繼續\n內文\n\n第四章 終\n內文\n";

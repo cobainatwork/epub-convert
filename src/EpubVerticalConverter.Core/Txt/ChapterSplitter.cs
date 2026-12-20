@@ -198,6 +198,7 @@ internal static class ChapterSplitter
     /// </summary>
     private static void RejectLoneAttached(List<Candidate> candidates, Dictionary<int, string> rejected)
     {
+        // 要比寫法的只有中文編號式，一定有單位
         foreach (var unit in candidates.Where(c => c.Style != Style.Unchecked).GroupBy(c => c.Unit!))
         {
             if (unit.Count() == 1)

@@ -323,6 +323,7 @@ public class ChapterSplitTests : IDisposable
         Assert.Equal(["第 1 段", "第 2 段", "第 3 段"], Titles(book));
         Assert.Equal([3, 3, 1], book.Chapters.Select(c => c.Paragraphs.Count));
         Assert.Equal([1, 4, 7], book.Chapters.Select(c => c.LineNumber));
+        Assert.All(book.Chapters, c => Assert.Equal((1, false, null), (c.Level, c.IsUpper, c.Unit)));
         Assert.Empty(book.Introduction);
         Assert.Equal("沒有找到章節標題，改為每 10,000 字分一段", book.SplitSummary());
     }
