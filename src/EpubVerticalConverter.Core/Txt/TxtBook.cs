@@ -1,24 +1,25 @@
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Xml;
 
 namespace EpubVerticalConverter.Core.Txt;
 
-/// <summary>一章：章節標題與其下的段落（每段一行，已去掉首尾空白）。</summary>
-public sealed record TxtChapter(string Title, IReadOnlyList<string> Paragraphs);
+/// <summary>
+/// 一卷、一章或一段：標題、在 TXT 中的行號（從 1 起算；長度分段為該段第一行），與其下的段落（每段一行，已去掉首尾空白）。
+/// <see cref="IsVolume"/> 為卷標題，其段落是卷標題與下一個標題之間的文字。
+/// </summary>
+public sealed record TxtChapter(string Title, IReadOnlyList<string> Paragraphs, int LineNumber = 0, bool IsVolume = false);
 
 /// <summary>
-/// 讀進來並完成章節切分的 TXT。<see cref="Preface"/> 是第一個章節標題之前的段落。
-/// 轉換與章節預覽都由 <see cref="Load"/> 取得同一份切分結果。
+/// 讀進來並完成章節切分的 TXT。<see cref="Preface"/> 是第一個卷或章標題之前的段落；
+/// <see cref="Chapters"/> 依閱讀順序列出卷、章（或找不到標題時的長度分段，見 <see cref="SplitByLength"/>）；
+/// <see cref="Suspects"/> 是疑似標題（當成內文輸出）。轉換與章節預覽都由 <see cref="Load"/> 取得同一份切分結果。
 /// </summary>
-public sealed record TxtBook(string Title, IReadOnlyList<string> Preface, IReadOnlyList<TxtChapter> Chapters)
+public sealed record TxtBook(
+    string Title, IReadOnlyList<string> Preface, IReadOnlyList<TxtChapter> Chapters,
+    IReadOnlyList<SuspectedHeading> Suspects, bool SplitByLength)
 {
-    // 行首（允許前導空白）為「第＋數字＋章級單位」；含簡體寫法，因為比對的是轉換前的原文
-    private static readonly Regex ChapterHeading =
-        new(@"^\s*第[0-9０-９零〇一二三四五六七八九十百千萬万兩两廿卅]+[章回節节話话折幕]", RegexOptions.Compiled);
-
     private const long MaxFileBytes = 200L * 1024 * 1024;
-    // 每章一個檔案；EPUB 處理上限是 10,000 個檔案，留空間給目錄、樣式、字型等
+    // 每卷、每章、每段一個檔案；EPUB 處理上限是 10,000 個檔案，留空間給目錄、樣式、字型等
     private const int MaxChapters = 9_000;
 
     /// <exception cref="InvalidDataException">編碼不支援、沒有文字，或超過大小、章數上限。</exception>
@@ -27,36 +28,27 @@ public sealed record TxtBook(string Title, IReadOnlyList<string> Preface, IReadO
         if (new FileInfo(txtPath).Length > MaxFileBytes)
             throw new InvalidDataException("TXT 檔案超過 200 MB，不予處理。");
 
-        var paragraphs = ReadLines(txtPath).Select(line => WithoutXmlDisallowedChars(line).Trim()).Where(p => p.Length > 0);
-        var (preface, chapters) = SplitIntoChapters(paragraphs);
+        // 章節切分要看縮排與空行，所以交給它的是未去空白、含空行的原始行
+        var lines = ReadLines(txtPath).Select(WithoutXmlDisallowedChars).ToList();
+        var (preface, chapters, suspects, splitByLength) = ChapterSplitter.Split(lines);
 
         if (preface.Count == 0 && chapters.Count == 0)
             throw new InvalidDataException("TXT 檔案沒有文字（空檔或只有空白）。");
         if (chapters.Count > MaxChapters)
-            throw new InvalidDataException($"偵測到 {chapters.Count:N0} 章，超過上限 {MaxChapters:N0} 章，不予處理。");
-        return new TxtBook(Path.GetFileNameWithoutExtension(txtPath), preface, chapters);
+            throw new InvalidDataException($"偵測到 {chapters.Count:N0} 個卷、章或段，超過上限 {MaxChapters:N0} 個，不予處理。");
+        return new TxtBook(Path.GetFileNameWithoutExtension(txtPath), preface, chapters, suspects, splitByLength);
     }
 
-    /// <summary>每個符合章節標題寫法的段落開始新的一章；第一個標題之前的段落歸入 preface。</summary>
-    private static (List<string> Preface, List<TxtChapter> Chapters) SplitIntoChapters(IEnumerable<string> paragraphs)
+    /// <summary>記錄區的章節切分摘要（規格 §2.4）。</summary>
+    public string SplitSummary()
     {
-        // shortcut: 只看行首寫法，不比對編號與版面；精準切章（#7）、卷（#8）接手後取代這裡
-        var preface = new List<string>();
-        var chapters = new List<TxtChapter>();
-        var current = preface;
-        foreach (var paragraph in paragraphs)
-        {
-            if (ChapterHeading.IsMatch(paragraph))
-            {
-                current = [];
-                chapters.Add(new TxtChapter(paragraph, current));
-            }
-            else
-            {
-                current.Add(paragraph);
-            }
-        }
-        return (preface, chapters);
+        if (SplitByLength)
+            return $"沒有找到章節標題，改為每 {ChapterSplitter.SegmentLength:N0} 字分一段";
+        var volumes = Chapters.Count(c => c.IsVolume);
+        var counts = volumes > 0 ? $"{volumes:N0} 卷、{Chapters.Count - volumes:N0} 章" : $"{Chapters.Count:N0} 章";
+        return Suspects.Count > 0
+            ? $"偵測到 {counts}（疑似標題 {Suspects.Count:N0} 行未採用，可用『預覽章節』查看）"
+            : $"偵測到 {counts}";
     }
 
     /// <summary>

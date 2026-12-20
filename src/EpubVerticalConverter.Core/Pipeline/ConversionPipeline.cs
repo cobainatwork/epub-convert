@@ -88,7 +88,7 @@ public sealed class ConversionPipeline
 
         progress.Report("讀取 TXT…");
         var book = TxtBook.Load(input);
-        progress.Report($"偵測到 {book.Chapters.Count} 章");
+        progress.Report(book.SplitSummary());
         return EpubPackage.Create(workDir => TxtEpubWriter.WriteTo(workDir, book));
     }
 

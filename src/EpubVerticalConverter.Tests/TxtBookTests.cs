@@ -18,11 +18,11 @@ public class TxtBookTests
     public void Splits_at_lines_starting_with_a_chapter_number_and_keeps_each_line_as_a_paragraph()
     {
         var book = TxtBook.Load(WriteTxt(
-            "第1章 開端\r\n　　他走了。\r\n\r\n  她來了。 \n第二章 轉折\r這是開天闢地的第一回\n  第十二回 尾聲\n最後一行"));
+            "第1章 開端\r\n　　他走了。\r\n\r\n  她來了。 \n第二章 轉折\r這是開天闢地的第一回\n  第三回 尾聲\n最後一行"));
 
         Assert.Equal("書名", book.Title);
         Assert.Empty(book.Preface);
-        Assert.Equal(["第1章 開端", "第二章 轉折", "第十二回 尾聲"], book.Chapters.Select(c => c.Title));
+        Assert.Equal(["第1章 開端", "第二章 轉折", "第三回 尾聲"], book.Chapters.Select(c => c.Title));
         Assert.Equal(["他走了。", "她來了。"], book.Chapters[0].Paragraphs);
         Assert.Equal(["這是開天闢地的第一回"], book.Chapters[1].Paragraphs);
         Assert.Equal(["最後一行"], book.Chapters[2].Paragraphs);
