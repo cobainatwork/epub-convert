@@ -14,13 +14,15 @@ internal static class TxtEpubWriter
     private const string BaseCssFileName = "base.css";
     private const string NavFileName = "nav.xhtml";
     private const string NcxFileName = "toc.ncx";
+    private const string TitlePageFileName = "titlepage.xhtml";
+    private const string TitlePageId = "titlepage";
     private const string Language = "zh-TW";
 
     // 段首縮排兩字；直排樣式只管方向與字型，所以這份在直排與橫排都生效
     private const string BaseCss =
         """
         p { text-indent: 2em; }
-        h1, h2 { text-indent: 0; }
+        h1, h2, .titlepage p { text-indent: 0; }
         """;
 
     private sealed record Section(string FileName, string Title, IReadOnlyList<string> Paragraphs);
@@ -33,17 +35,18 @@ internal static class TxtEpubWriter
 
         WriteContainer(workDir);
         File.WriteAllText(Path.Combine(opfDir, BaseCssFileName), BaseCss);
+        TitlePageDocument(book).Save(Path.Combine(opfDir, TitlePageFileName));
         foreach (var section in sections)
             ChapterDocument(section).Save(Path.Combine(opfDir, section.FileName));
         NavDocument(book.Title, sections).Save(Path.Combine(opfDir, NavFileName));
         NcxDocument(book.Title, identifier, sections).Save(Path.Combine(opfDir, NcxFileName));
-        PackageDocument(book.Title, identifier, sections).Save(Path.Combine(opfDir, "content.opf"));
+        PackageDocument(book, identifier, sections).Save(Path.Combine(opfDir, "content.opf"));
     }
 
-    /// <summary>每章一頁。第一個章節標題之前的文字自成一頁放在最前面，不丟掉任何文字。</summary>
+    /// <summary>簡介頁（有開頭文字時）接著每章一頁，也是目錄的項目。不丟掉任何文字。</summary>
     private static List<Section> SectionsOf(TxtBook book)
     {
-        // shortcut: 開頭文字一律稱「簡介」、沒有章節標題時整本一頁；簡介頁的書名行與作者行（#9）、長度分段（#7）接手後取代
+        // shortcut: 沒有章節標題時整本一頁；長度分段（#7）接手後取代
         var parts = new List<(string Title, IReadOnlyList<string> Paragraphs)>();
         if (book.Preface.Count > 0)
             parts.Add((book.Chapters.Count > 0 ? "簡介" : book.Title, book.Preface));
@@ -69,12 +72,23 @@ internal static class TxtEpubWriter
                 new XAttribute("lang", Language), new XAttribute(XNamespace.Xml + "lang", Language),
                 head, body));
 
+    private static XElement HeadWithBaseCss(string title) =>
+        new(Xhtml + "head",
+            new XElement(Xhtml + "title", title),
+            new XElement(Xhtml + "link",
+                new XAttribute("rel", "stylesheet"), new XAttribute("type", "text/css"), new XAttribute("href", BaseCssFileName)));
+
+    /// <summary>書名頁：書名與作者（沒有作者就只有書名）。放在書的最前面，不列入目錄。</summary>
+    private static XDocument TitlePageDocument(TxtBook book) =>
+        XhtmlDocument(
+            HeadWithBaseCss(book.Title),
+            new XElement(Xhtml + "body", new XAttribute("class", "titlepage"),
+                new XElement(Xhtml + "h1", book.Title),
+                book.Author.Length > 0 ? new XElement(Xhtml + "p", book.Author) : null));
+
     private static XDocument ChapterDocument(Section section) =>
         XhtmlDocument(
-            new XElement(Xhtml + "head",
-                new XElement(Xhtml + "title", section.Title),
-                new XElement(Xhtml + "link",
-                    new XAttribute("rel", "stylesheet"), new XAttribute("type", "text/css"), new XAttribute("href", BaseCssFileName))),
+            HeadWithBaseCss(section.Title),
             new XElement(Xhtml + "body",
                 new XElement(Xhtml + "h2", section.Title),
                 section.Paragraphs.Select(p => new XElement(Xhtml + "p", p))));
@@ -99,12 +113,13 @@ internal static class TxtEpubWriter
                     new XElement(Ncx + "navLabel", new XElement(Ncx + "text", s.Title)),
                     new XElement(Ncx + "content", new XAttribute("src", s.FileName)))))));
 
-    private static XDocument PackageDocument(string bookTitle, string identifier, List<Section> sections) =>
+    private static XDocument PackageDocument(TxtBook book, string identifier, List<Section> sections) =>
         new(new XElement(Opf + "package",
             new XAttribute("version", "3.0"), new XAttribute("unique-identifier", "bookid"),
             new XElement(Opf + "metadata", new XAttribute(XNamespace.Xmlns + "dc", Dc),
                 new XElement(Dc + "identifier", new XAttribute("id", "bookid"), identifier),
-                new XElement(Dc + "title", bookTitle),
+                new XElement(Dc + "title", book.Title),
+                book.Author.Length > 0 ? new XElement(Dc + "creator", book.Author) : null,
                 new XElement(Dc + "language", Language),
                 new XElement(Opf + "meta", new XAttribute("property", "dcterms:modified"),
                     DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture))),
@@ -112,9 +127,12 @@ internal static class TxtEpubWriter
                 ManifestItem("nav", NavFileName, "application/xhtml+xml", properties: "nav"),
                 ManifestItem("ncx", NcxFileName, "application/x-dtbncx+xml"),
                 ManifestItem("basecss", BaseCssFileName, "text/css"),
+                ManifestItem(TitlePageId, TitlePageFileName, "application/xhtml+xml"),
                 sections.Select((s, i) => ManifestItem($"c{i + 1}", s.FileName, "application/xhtml+xml"))),
-            // nav 不放進 spine：它是目錄，不是內文，否則會被當成內文再處理一次
+            // nav 不放進 spine：它是目錄，不是內文，否則會被當成內文再處理一次。
+            // spine 第一頁是書名頁；有封面圖時（#10）由封面頁取代，其餘順序不變（規格 §5.1）
             new XElement(Opf + "spine", new XAttribute("toc", "ncx"),
+                new XElement(Opf + "itemref", new XAttribute("idref", TitlePageId)),
                 sections.Select((_, i) => new XElement(Opf + "itemref", new XAttribute("idref", $"c{i + 1}"))))));
 
     private static XElement ManifestItem(string id, string href, string mediaType, string? properties = null) =>

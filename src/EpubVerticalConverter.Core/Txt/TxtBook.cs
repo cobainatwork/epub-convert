@@ -8,10 +8,11 @@ namespace EpubVerticalConverter.Core.Txt;
 public sealed record TxtChapter(string Title, IReadOnlyList<string> Paragraphs);
 
 /// <summary>
-/// 讀進來並完成章節切分的 TXT。<see cref="Preface"/> 是第一個章節標題之前的段落。
+/// 讀進來並完成章節切分的 TXT。<see cref="Preface"/> 是第一個章節標題之前、要印在簡介頁的段落
+/// （書名行與作者行已拿掉）。<see cref="Author"/> 找不到時是空字串。
 /// 轉換與章節預覽都由 <see cref="Load"/> 取得同一份切分結果。
 /// </summary>
-public sealed record TxtBook(string Title, IReadOnlyList<string> Preface, IReadOnlyList<TxtChapter> Chapters)
+public sealed record TxtBook(string Title, string Author, IReadOnlyList<string> Preface, IReadOnlyList<TxtChapter> Chapters)
 {
     // 行首（允許前導空白）為「第＋數字＋章級單位」；含簡體寫法，因為比對的是轉換前的原文
     private static readonly Regex ChapterHeading =
@@ -34,7 +35,10 @@ public sealed record TxtBook(string Title, IReadOnlyList<string> Preface, IReadO
             throw new InvalidDataException("TXT 檔案沒有文字（空檔或只有空白）。");
         if (chapters.Count > MaxChapters)
             throw new InvalidDataException($"偵測到 {chapters.Count:N0} 章，超過上限 {MaxChapters:N0} 章，不予處理。");
-        return new TxtBook(Path.GetFileNameWithoutExtension(txtPath), preface, chapters);
+        // 沒有章節標題時整本都是正文，不從中找書名行與作者行
+        var hasChapters = chapters.Count > 0;
+        var (title, author, introduction) = TxtBookInfo.Of(txtPath, hasChapters ? preface : []);
+        return new TxtBook(title, author, hasChapters ? introduction : preface, chapters);
     }
 
     /// <summary>每個符合章節標題寫法的段落開始新的一章；第一個標題之前的段落歸入 preface。</summary>
