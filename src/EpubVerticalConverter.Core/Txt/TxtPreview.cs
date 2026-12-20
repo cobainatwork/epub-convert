@@ -8,15 +8,18 @@ namespace EpubVerticalConverter.Core.Txt;
 public sealed record TxtPreviewRow(string Title, int? LineNumber, string Detail, bool IsUpper, int Depth);
 
 /// <summary>
-/// 章節預覽（規格 §2.3）：與轉換共用 <see cref="TxtBook.Load"/> 的切分結果，標題照 TXT 原文、不套轉換規則。
+/// 章節預覽（規格 §2.3）：與轉換共用 <see cref="TxtBook.Load"/> 的切分結果（已套用章節設定檔），標題照 TXT 原文或新標題、不套轉換規則。
+/// <see cref="Edits"/> 是章節設定檔的套用結果（對不上的編修、設定檔讀不了）。
 /// </summary>
 public sealed record TxtPreview(string Summary, IReadOnlyList<TxtPreviewRow> Rows, IReadOnlyList<SuspectedHeading> Suspects)
 {
+    public ChapterEditOutcome Edits { get; init; } = ChapterEditOutcome.None;
+
     /// <exception cref="InvalidDataException">與轉換時相同：編碼不支援、沒有文字，或超過上限。</exception>
     public static TxtPreview Load(string txtPath)
     {
         var book = TxtBook.Load(txtPath);
-        return new TxtPreview(book.PreviewSummary(), RowsOf(book), book.Suspects);
+        return new TxtPreview(book.PreviewSummary(), RowsOf(book), book.Suspects) { Edits = book.Edits };
     }
 
     /// <summary>「預覽章節」按鈕可按：佇列中恰好選取一個 TXT，且沒有轉換進行中。</summary>

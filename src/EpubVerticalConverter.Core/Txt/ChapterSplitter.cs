@@ -5,9 +5,17 @@ namespace EpubVerticalConverter.Core.Txt;
 /// <summary>疑似標題：仍當內文輸出，記下行號（從 1 起算）、原文與原因，供章節預覽列出。</summary>
 public sealed record SuspectedHeading(int LineNumber, string Text, string Reason);
 
-/// <summary>章節切分的結果。<see cref="Chapters"/> 依閱讀順序列出章節或段；<see cref="SplitByLength"/> 表示找不到標題而改依長度分段。</summary>
+/// <summary>
+/// 章節切分的結果。<see cref="Chapters"/> 依閱讀順序列出章節或段；<see cref="SplitByLength"/> 表示找不到標題而改依長度分段。
+/// <see cref="Introduction"/> 是第一個標題之前的段落；<see cref="DeletedBeforeFirst"/> 是第一個保留的章節之前、被刪除章節的標題行與內文，
+/// 接在簡介頁之後，不拿來找書名行與作者行。
+/// </summary>
 internal sealed record ChapterSplit(
-    List<string> Introduction, List<TxtChapter> Chapters, List<SuspectedHeading> Suspects, bool SplitByLength);
+    List<string> Introduction, List<TxtChapter> Chapters, List<SuspectedHeading> Suspects, bool SplitByLength)
+{
+    public ChapterEditOutcome Edits { get; init; } = ChapterEditOutcome.None;
+    public List<string> DeletedBeforeFirst { get; init; } = [];
+}
 
 /// <summary>
 /// 依規格 §4 做章節切分：先掃全書找出候選行並統計版面與寫法的規律，再逐行決定採用與否。
@@ -46,7 +54,8 @@ internal static class ChapterSplitter
         public bool IsSeparated => Style is Style.Separated or Style.EndsAtUnit;
     }
 
-    public static ChapterSplit Split(IReadOnlyList<string> lines)
+    /// <param name="edits">章節設定檔的改標題與刪除，在切分之後套用（章節編修規格 §6），不改變其他章節的判斷。</param>
+    public static ChapterSplit Split(IReadOnlyList<string> lines, IReadOnlyList<ChapterEdit>? edits = null)
     {
         var candidates = FindCandidates(lines);
         var rejected = new Dictionary<int, string>();
@@ -61,10 +70,28 @@ internal static class ChapterSplitter
 
         var suspects = candidates.Where(c => rejected.ContainsKey(c.Index))
             .Select(c => new SuspectedHeading(c.Index + 1, c.Text, rejected[c.Index])).ToList();
-        return headings.Count == 0
-            ? new ChapterSplit([], SplitByLength(lines), suspects, SplitByLength: true)
-            : SplitAtHeadings(lines, headings, WithoutEmptyLevels(levelOf, headings), suspects);
+        edits ??= [];
+        var editOf = MatchEdits(headings, edits);
+        var outcome = new ChapterEditOutcome(editOf.Count, [.. edits.Except(editOf.Values)]);
+        if (headings.Count == 0)
+            return new ChapterSplit([], SplitByLength(lines), suspects, SplitByLength: true) { Edits = outcome };
+
+        // 層級依編修前的標題決定：上層章節底下的章節全刪了仍是上層章節（§1.5）
+        var levels = WithoutEmptyLevels(levelOf, headings);
+        var kept = WithEdits(headings, editOf);
+        // §6.2 全部刪除後與一開始就沒有標題的 TXT 相同
+        return kept.Count == 0
+            ? new ChapterSplit([], SplitByLength(lines), suspects, SplitByLength: true) { Edits = outcome with { NoChaptersLeft = true } }
+            : SplitAtHeadings(lines, kept, headings[0].Index, levels, suspects) with { Edits = outcome };
     }
+
+    /// <summary>拿掉刪除的標題、換上新標題；被刪除的標題行在 <see cref="SplitAtHeadings"/> 中照常當內文。</summary>
+    private static List<Candidate> WithEdits(List<Candidate> headings, Dictionary<int, ChapterEdit> editOf) =>
+    [
+        .. headings
+            .Where(h => editOf.GetValueOrDefault(h.Index)?.Action != ChapterEditAction.Delete)
+            .Select(h => editOf.TryGetValue(h.Index, out var e) ? h with { Text = e.NewTitle! } : h),
+    ];
 
     /// <summary>
     /// §3.1 層級：沒有被任何單位包含的單位是第 1 層，其餘是包含它的單位中最大的層級 + 1。
@@ -108,6 +135,22 @@ internal static class ChapterSplitter
             var eligible = numbered.Where(c => levelOf[c.Unit!] == level && c.Number is not null && !rejected.ContainsKey(c.Index)).ToList();
             upper = [.. upper.Concat(AcceptNumbering(eligible, upper, rejected)).Order()];
         }
+    }
+
+    /// <summary>
+    /// 章節編修規格 §6.3 同名順位：切分結果中原文相同的章節數與記錄相同時，取同一順位的那一個；不同時對不上。
+    /// 每一筆都對未編修的切分結果比對，刪掉一個同名章節不會改變其他筆的同名數。
+    /// </summary>
+    private static Dictionary<int, ChapterEdit> MatchEdits(List<Candidate> headings, IReadOnlyList<ChapterEdit> edits)
+    {
+        var byText = headings.GroupBy(h => h.Text).ToDictionary(g => g.Key, g => g.ToList());
+        var matched = new Dictionary<int, ChapterEdit>();
+        foreach (var edit in edits)
+        {
+            if (byText.TryGetValue(edit.Original, out var same) && same.Count == edit.Count)
+                matched[same[edit.Occurrence - 1].Index] = edit;
+        }
+        return matched;
     }
 
     /// <summary>§3.1 移除空層：沒有任何標題被採用的單位移除，其餘層級依原順序重新編為 1、2、3…</summary>
@@ -281,19 +324,23 @@ internal static class ChapterSplitter
     }
 
     /// <summary>
-    /// 每個採用的標題開始新的章節；第一個標題之前的段落歸入 introduction。未採用的候選行照常是內文。
+    /// 每個採用的標題開始新的章節；第一個標題之前的段落歸入 introduction。未採用的候選行與被刪除的標題行照常是內文。
+    /// 被刪除的第一個章節（<paramref name="firstHeading"/> 起）接在簡介頁之後，另外放（§6.2）。
     /// 具名式標題在最下層（章節編修規格 §1.5）；只有具名式標題的書只有一層。
     /// </summary>
     private static ChapterSplit SplitAtHeadings(
-        IReadOnlyList<string> lines, List<Candidate> headings, Dictionary<string, int> levelOf, List<SuspectedHeading> suspects)
+        IReadOnlyList<string> lines, List<Candidate> headings, int firstHeading, Dictionary<string, int> levelOf, List<SuspectedHeading> suspects)
     {
         var bottom = levelOf.Values.DefaultIfEmpty(1).Max();
         var byIndex = headings.ToDictionary(h => h.Index);
         var introduction = new List<string>();
+        var deletedBeforeFirst = new List<string>();
         var chapters = new List<TxtChapter>();
         var current = introduction;
         for (var i = 0; i < lines.Count; i++)
         {
+            if (i == firstHeading && current == introduction)
+                current = deletedBeforeFirst;
             if (byIndex.TryGetValue(i, out var heading))
             {
                 current = [];
@@ -305,7 +352,7 @@ internal static class ChapterSplitter
                 current.Add(paragraph);
             }
         }
-        return new ChapterSplit(introduction, chapters, suspects, SplitByLength: false);
+        return new ChapterSplit(introduction, chapters, suspects, SplitByLength: false) { DeletedBeforeFirst = deletedBeforeFirst };
     }
 
     /// <summary>§4.7：約每 10,000 字（不含空白）分一段，只在段落之間切，命名「第 1 段」「第 2 段」…</summary>
