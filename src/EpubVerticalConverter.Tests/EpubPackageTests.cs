@@ -29,10 +29,126 @@ public class EpubPackageTests
 
         Assert.Throws<InvalidDataException>(() => EpubPackage.Load(badEpub));
 
-        var leftovers = Directory.EnumerateDirectories(Path.GetTempPath(), "epubvc_*")
-            .Where(d => File.Exists(Path.Combine(d, marker)));
-        Assert.Empty(leftovers);
+        Assert.Empty(WorkDirectoriesContaining(marker));
     }
+
+    [Fact]
+    public void Load_refuses_an_archive_that_claims_to_unpack_beyond_the_size_limit()
+    {
+        // 1 MB 的零壓縮後不到 2 KB；再把宣稱的解壓縮大小改寫成 3 GiB，模擬小檔案解出巨量資料的壓縮炸彈
+        var marker = $"bomb-probe-{Guid.NewGuid():N}.txt";
+        var bomb = ArchiveWith(zip =>
+        {
+            zip.CreateEntry(marker);
+            using var payload = zip.CreateEntry("payload.bin", CompressionLevel.Optimal).Open();
+            payload.Write(new byte[1_000_000]);
+        });
+        OverwriteDeclaredSize(bomb, from: 1_000_000, to: 3u * 1024 * 1024 * 1024);
+
+        var refusal = Assert.Throws<InvalidDataException>(() => EpubPackage.Load(bomb));
+
+        Assert.Contains("2 GiB", refusal.Message);
+        Assert.Empty(WorkDirectoriesContaining(marker));   // 在寫出任何檔案之前就拒絕
+    }
+
+    [Fact]
+    public void Load_refuses_when_many_entries_together_exceed_the_size_limit()
+    {
+        // 每個項目各自宣稱 1.5 GiB，單看都沒超過；加總才超過
+        var bomb = ArchiveWith(zip =>
+        {
+            foreach (var name in new[] { "a.bin", "b.bin" })
+            {
+                using var payload = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
+                payload.Write(new byte[1_000_000]);
+            }
+        });
+        OverwriteDeclaredSize(bomb, from: 1_000_000, to: 1536u * 1024 * 1024, expectedOccurrences: 4);
+
+        Assert.Throws<InvalidDataException>(() => EpubPackage.Load(bomb));
+    }
+
+    [Fact]
+    public void Load_refuses_an_archive_with_too_many_entries()
+    {
+        var crowded = ArchiveWith(zip =>
+        {
+            for (var i = 0; i <= 10_000; i++) zip.CreateEntry($"f{i}");
+        });
+
+        var refusal = Assert.Throws<InvalidDataException>(() => EpubPackage.Load(crowded));
+
+        Assert.Contains("10000", refusal.Message);
+    }
+
+    [Fact]
+    public void Load_refuses_an_archive_with_absurdly_deep_paths()
+    {
+        var deep = ArchiveWith(zip => zip.CreateEntry(string.Join('/', Enumerable.Repeat("d", 33)) + "/f.txt"));
+
+        var refusal = Assert.Throws<InvalidDataException>(() => EpubPackage.Load(deep));
+
+        Assert.Contains("32", refusal.Message);
+    }
+
+    [Fact]
+    public void Load_never_writes_more_than_an_entry_claims()
+    {
+        // 大小上限只看壓縮檔目錄宣稱的大小，前提是實際寫出的資料不會比宣稱的多。
+        // 這是 .NET 解壓縮的行為；哪天執行環境改了，這個測試會先失敗。
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var epub = MinimalEpub.Create(dir);
+        using (var zip = ZipFile.Open(epub, ZipArchiveMode.Update))
+        {
+            using var understated = zip.CreateEntry("OEBPS/understated.css", CompressionLevel.Optimal).Open();
+            understated.Write(new byte[1_000_000]);
+        }
+        OverwriteDeclaredSize(epub, from: 1_000_000, to: 10);
+
+        using var pkg = EpubPackage.Load(epub);
+
+        var extracted = pkg.StylesheetPaths.Single(path => path.EndsWith("understated.css"));
+        Assert.Equal(10, new FileInfo(extracted).Length);
+    }
+
+    [Fact]
+    public void Load_never_writes_outside_its_work_directory()
+    {
+        var escapee = $"zip-slip-probe-{Guid.NewGuid():N}.txt";
+        var traversal = ArchiveWith(zip => zip.CreateEntry("../" + escapee));
+
+        Assert.ThrowsAny<Exception>(() => EpubPackage.Load(traversal));
+
+        Assert.False(File.Exists(Path.Combine(Path.GetTempPath(), escapee)));
+    }
+
+    private static string ArchiveWith(Action<ZipArchive> addEntries)
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, "hand-built.epub");
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        addEntries(zip);
+        return path;
+    }
+
+    /// <summary>直接改寫壓縮檔內記錄的「解壓縮後大小」欄位（本機檔頭與中央目錄各一處），內容不動。</summary>
+    private static void OverwriteDeclaredSize(string zipPath, uint from, uint to, int expectedOccurrences = 2)
+    {
+        var bytes = File.ReadAllBytes(zipPath);
+        var recorded = BitConverter.GetBytes(from);
+        var occurrences = 0;
+        for (var i = 0; i + recorded.Length <= bytes.Length; i++)
+        {
+            if (!bytes.AsSpan(i, recorded.Length).SequenceEqual(recorded)) continue;
+            BitConverter.GetBytes(to).CopyTo(bytes, i);
+            occurrences++;
+        }
+        Assert.Equal(expectedOccurrences, occurrences);
+        File.WriteAllBytes(zipPath, bytes);
+    }
+
+    private static IEnumerable<string> WorkDirectoriesContaining(string fileName) =>
+        Directory.EnumerateDirectories(Path.GetTempPath(), "epubvc_*")
+            .Where(workDir => File.Exists(Path.Combine(workDir, fileName)));
 
     [Theory]
     [InlineData("""<item id="c1" media-type="application/xhtml+xml"/>""", "href")]

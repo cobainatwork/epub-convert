@@ -16,6 +16,11 @@ public sealed class EpubPackage : IDisposable
     private const string WritingModeMeta = "primary-writing-mode";
     private const string VerticalRightToLeft = "vertical-rl";
 
+    // 解壓縮上限：寬到真實的書（多圖、附音訊）不會碰到，又能讓惡意壓縮檔寫不滿磁碟
+    private const int MaxEntries = 10_000;
+    private const long MaxUnpackedBytes = 2L * 1024 * 1024 * 1024;
+    private const int MaxPathDepth = 32;
+
     private readonly string _workDir;
     private readonly string _opfPath;
     private readonly string _opfDir;   // manifest 的 href 皆相對於此
@@ -45,12 +50,16 @@ public sealed class EpubPackage : IDisposable
         NavDocPath = PathOf(manifestItems.FirstOrDefault(IsNav));
     }
 
+    /// <exception cref="InvalidDataException">不是合法的 EPUB，或解壓縮後會超過上限。</exception>
     public static EpubPackage Load(string epubPath)
     {
+        using var archive = ZipFile.OpenRead(epubPath);
+        EnsureWithinUnpackLimits(archive);   // 先看目錄資訊，超限就在寫出任何檔案之前拒絕
+
         var workDir = Directory.CreateTempSubdirectory("epubvc_").FullName;
         try
         {
-            ZipFile.ExtractToDirectory(epubPath, workDir, overwriteFiles: true);
+            archive.ExtractToDirectory(workDir, overwriteFiles: true);
             return new EpubPackage(workDir, LocateOpf(workDir));
         }
         catch
@@ -58,6 +67,28 @@ public sealed class EpubPackage : IDisposable
             // 載入失敗時呼叫端拿不到物件、無從 Dispose，暫存目錄須在此清掉
             DeleteWorkDir(workDir);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// 只讀壓縮檔的目錄資訊就判斷會不會超限。宣稱的大小可以造假，但解壓縮時寫出的資料不會比宣稱的多
+    /// （.NET 的行為，有測試釘住），所以宣稱大小的總和就是實際寫入量的上限。
+    /// </summary>
+    private static void EnsureWithinUnpackLimits(ZipArchive archive)
+    {
+        if (archive.Entries.Count > MaxEntries)
+            throw new InvalidDataException($"EPUB 內有 {archive.Entries.Count} 個檔案，超過上限 {MaxEntries} 個，不予處理。");
+
+        long unpackedBytes = 0;
+        foreach (var entry in archive.Entries)
+        {
+            if (entry.FullName.Split('/', '\\').Length > MaxPathDepth)
+                throw new InvalidDataException($"EPUB 內的資料夾超過 {MaxPathDepth} 層，不予處理。");
+
+            // 先比再加：造假的 64 位元大小可以大到讓總和溢位成負數，或本身就是負值
+            if (entry.Length < 0 || entry.Length > MaxUnpackedBytes - unpackedBytes)
+                throw new InvalidDataException("EPUB 解壓縮後超過 2 GiB，為避免塞滿磁碟不予處理。");
+            unpackedBytes += entry.Length;
         }
     }
 
