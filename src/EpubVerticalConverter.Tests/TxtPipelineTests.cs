@@ -3,6 +3,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using EpubVerticalConverter.Core.Pipeline;
+using EpubVerticalConverter.Core.Txt;
 using EpubVerticalConverter.Tests.TestData;
 using Xunit;
 
@@ -211,6 +212,33 @@ public class TxtPipelineTests
         Assert.Equal(NcxTree(ncx.Descendants(Ncx + "navMap").Single()), NavTree(navList));
 
         Assert.Contains("偵測到 2 卷、4 章", log);
+    }
+
+    [Fact]
+    public void Chapter_preview_lists_the_same_sections_as_the_converted_book()
+    {
+        const string text = "這本書的開頭。\n\n第一卷 起源\n\n第一章 开始\n內文\n\n第二捲書記載了遠古的歷史\n\n第二章 承接\n內文\n\n第二卷 發展\n\n第三章 繼續\n內文\n";
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var preview = TxtPreview.Load(WriteTxt(dir, text, "書.txt"));
+        // 不轉換字形、不改標點，目錄標籤才會與 TXT 原文相同
+        var (zip, _) = Convert(new ConversionOptions
+            { OutputEpub = true, OutputMobi = false, OpenCcConfig = null, FullWidthPunctuation = false, NormalizeQuotes = false }, text, "書.txt");
+        using var _z = zip;
+
+        var ncx = Xml(zip, zip.Entries.Single(e => e.FullName.EndsWith(".ncx")).FullName);
+        IEnumerable<string> NcxTree(XElement parent) =>
+            parent.Elements(Ncx + "navPoint").SelectMany(p => new[] { p.Element(Ncx + "navLabel")!.Element(Ncx + "text")!.Value }
+                .Concat(NcxTree(p).Select(s => "  " + s)));
+        // 預覽列攤成同樣的樹：卷之後的章縮排一層
+        var inVolume = false;
+        var previewTree = preview.Rows.Select(r =>
+        {
+            inVolume |= r.IsVolume;
+            return inVolume && !r.IsVolume ? "  " + r.Title : r.Title;
+        }).ToList();
+
+        Assert.Equal(NcxTree(ncx.Descendants(Ncx + "navMap").Single()), previewTree);
+        Assert.Equal(["簡介", "第一卷 起源", "  第一章 开始", "  第二章 承接", "第二卷 發展", "  第三章 繼續"], previewTree);
     }
 
     [Fact]

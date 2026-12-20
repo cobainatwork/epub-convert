@@ -20,6 +20,8 @@ internal static class TxtEpubWriter
     private const string CoverPageId = "coverpage";
     private const string CoverImageId = "cover-image";
     private const string Language = "zh-TW";
+    /// <summary>簡介頁在目錄中的名稱，章節預覽也用這個名稱。</summary>
+    internal const string PrefaceTitle = "簡介";
 
     // 段首縮排兩字；直排樣式只管方向與字型，所以這份在直排與橫排都生效
     private const string BaseCss =
@@ -70,7 +72,7 @@ internal static class TxtEpubWriter
     {
         var parts = new List<(string Title, IReadOnlyList<string> Paragraphs, bool IsVolume)>();
         if (book.Preface.Count > 0)
-            parts.Add(("簡介", book.Preface, false));
+            parts.Add((PrefaceTitle, book.Preface, false));
         parts.AddRange(book.Chapters.Select(c => (c.Title, c.Paragraphs, c.IsVolume)));
         return parts.Select((p, i) => new Section(i + 1, p.Title, p.Paragraphs, p.IsVolume)).ToList();
     }

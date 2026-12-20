@@ -256,9 +256,12 @@ internal static class ChapterSplitter
                 length = 0;
             }
             current.Add(paragraph);
-            length += paragraph.Count(ch => !char.IsWhiteSpace(ch));
+            length += CharCount(paragraph);
             if (length >= SegmentLength) current = null;
         }
         return segments;
     }
+
+    /// <summary>字數：不含空白字元。長度分段與章節預覽都用這個算法。</summary>
+    public static int CharCount(string text) => text.Count(ch => !char.IsWhiteSpace(ch));
 }

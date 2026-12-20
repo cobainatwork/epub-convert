@@ -47,11 +47,21 @@ public sealed record TxtBook(
     {
         if (SplitByLength)
             return $"沒有找到章節標題，改為每 {ChapterSplitter.SegmentLength:N0} 字分一段";
-        var volumes = Chapters.Count(c => c.IsVolume);
-        var counts = volumes > 0 ? $"{volumes:N0} 卷、{Chapters.Count - volumes:N0} 章" : $"{Chapters.Count:N0} 章";
         return Suspects.Count > 0
-            ? $"偵測到 {counts}（疑似標題 {Suspects.Count:N0} 行未採用，可用『預覽章節』查看）"
-            : $"偵測到 {counts}";
+            ? $"偵測到 {ChapterCounts()}（疑似標題 {Suspects.Count:N0} 行未採用，可用『預覽章節』查看）"
+            : $"偵測到 {ChapterCounts()}";
+    }
+
+    /// <summary>章節預覽的摘要（規格 §2.3）。</summary>
+    public string PreviewSummary() => SplitByLength
+        ? $"沒有找到章節標題，將每 {ChapterSplitter.SegmentLength:N0} 字分一段，共 {Chapters.Count:N0} 段"
+        : $"偵測到 {ChapterCounts()}，疑似標題 {Suspects.Count:N0} 行";
+
+    // 沒有卷時只寫章數，不寫「0 卷」
+    private string ChapterCounts()
+    {
+        var volumes = Chapters.Count(c => c.IsVolume);
+        return volumes > 0 ? $"{volumes:N0} 卷、{Chapters.Count - volumes:N0} 章" : $"{Chapters.Count:N0} 章";
     }
 
     /// <summary>

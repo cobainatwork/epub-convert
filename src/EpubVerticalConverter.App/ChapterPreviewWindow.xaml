@@ -1,0 +1,59 @@
+<Window x:Class="EpubVerticalConverter.App.ChapterPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="章節預覽" Height="640" Width="680" MinHeight="360" MinWidth="480"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FontFamily="Microsoft JhengHei UI" FontSize="14"
+        Foreground="{StaticResource Ink}" Background="{StaticResource Page}"
+        Loaded="OnLoaded">
+
+  <!-- 只能檢視：判斷有誤時改 TXT 後重新預覽 -->
+  <Grid Margin="24,20">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>  <!-- 摘要、讀取中或錯誤訊息 -->
+      <RowDefinition Height="*"/>     <!-- 兩個清單 -->
+    </Grid.RowDefinitions>
+
+    <TextBlock x:Name="Summary" Text="讀取中…" TextWrapping="Wrap" FontSize="15"/>
+
+    <!-- 清單用 ListView 本身捲動（保留虛擬化），幾千章也不卡 -->
+    <Grid x:Name="Lists" Grid.Row="1" Margin="0,14,0,0" Visibility="Collapsed">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="2*" MinHeight="120"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*" MinHeight="80"/>
+      </Grid.RowDefinitions>
+
+      <ListView x:Name="ChapterList" AutomationProperties.Name="卷與章">
+        <ListView.ItemContainerStyle>
+          <Style TargetType="ListViewItem">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsVolume}" Value="True">
+                <Setter Property="FontWeight" Value="Bold"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </ListView.ItemContainerStyle>
+        <ListView.View>
+          <GridView>
+            <GridViewColumn Header="標題" Width="380" DisplayMemberBinding="{Binding Title}"/>
+            <GridViewColumn Header="行號" Width="80" DisplayMemberBinding="{Binding LineNumber, StringFormat=N0}"/>
+            <GridViewColumn Header="字數／章數" Width="110" DisplayMemberBinding="{Binding Detail}"/>
+          </GridView>
+        </ListView.View>
+      </ListView>
+
+      <TextBlock Grid.Row="1" Text="疑似標題（未採用）" Style="{StaticResource SectionLabel}" Margin="0,16,0,6"/>
+
+      <ListView Grid.Row="2" x:Name="SuspectList" AutomationProperties.Name="疑似標題（未採用）">
+        <ListView.View>
+          <GridView>
+            <GridViewColumn Header="行號" Width="80" DisplayMemberBinding="{Binding LineNumber, StringFormat=N0}"/>
+            <GridViewColumn Header="該行文字" Width="300" DisplayMemberBinding="{Binding Text}"/>
+            <GridViewColumn Header="未採用原因" Width="190" DisplayMemberBinding="{Binding Reason}"/>
+          </GridView>
+        </ListView.View>
+      </ListView>
+    </Grid>
+  </Grid>
+</Window>

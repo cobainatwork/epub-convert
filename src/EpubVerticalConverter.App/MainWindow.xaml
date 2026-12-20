@@ -47,25 +47,33 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
-          <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
-            <ItemsControl x:Name="FileList">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <DockPanel Margin="0,2">
-                    <TextBlock Text="·　" Foreground="{StaticResource Accent}" DockPanel.Dock="Left"/>
-                    <TextBlock Text="{Binding}" FontSize="13" Foreground="{StaticResource Ink}"
-                               TextTrimming="CharacterEllipsis" ToolTip="{Binding}"/>
-                  </DockPanel>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
+          <!-- 可選取：選一個 TXT 後可按「預覽章節」 -->
+          <ListBox Grid.Row="0" x:Name="FileList" SelectionMode="Extended"
+                   Background="Transparent" BorderThickness="0" Padding="0,0,6,0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   SelectionChanged="OnQueueSelectionChanged">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <DockPanel Margin="0,2">
+                  <TextBlock Text="·　" Foreground="{StaticResource Accent}" DockPanel.Dock="Left"/>
+                  <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{StaticResource Ink}"
+                             TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
           <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,0" VerticalAlignment="Center">
             <TextBlock x:Name="FileCount" Style="{StaticResource SectionLabel}" VerticalAlignment="Center"/>
             <Button Content="加入更多…" Style="{StaticResource SecondaryButton}" Height="30" Margin="14,0,0,0" Click="OnBrowse"/>
             <Button Content="清除" Style="{StaticResource SecondaryButton}" Height="30" Margin="8,0,0,0" Click="OnClear"/>
           </StackPanel>
         </Grid>
+
+        <!-- 佇列下方右側，與「加入更多…」同一排；放在佇列外面，佇列空著時也在（停用），版面不因它增高 -->
+        <Button x:Name="BtnPreview" Content="預覽章節" Style="{StaticResource SecondaryButton}" Height="30"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="16,14"
+                ToolTip="在佇列中選一個 TXT，查看會被切成哪些卷與章"
+                Click="OnPreview" IsEnabled="False"/>
       </Grid>
 
       <!-- 設定面板 -->

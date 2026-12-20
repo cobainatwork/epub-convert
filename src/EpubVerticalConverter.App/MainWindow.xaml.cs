@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using EpubVerticalConverter.Core.Pipeline;
+using EpubVerticalConverter.Core.Txt;
 using Microsoft.Win32;
 
 namespace EpubVerticalConverter.App;
@@ -12,6 +14,7 @@ public partial class MainWindow : Window
     private readonly List<string> _inputs = new();
     private string? _folderToOpen;       // 最近一次轉換的輸出位置，供「開啟資料夾」按鈕使用
     private string? _outputDirOverride;  // 使用者指定的輸出目錄；null＝與來源同目錄
+    private bool _converting;            // 轉換進行中：不可再按「開始轉換」與「預覽章節」
 
     public MainWindow()
     {
@@ -19,8 +22,7 @@ public partial class MainWindow : Window
         CmbRule.ItemsSource = ConversionRule.All;
         CmbRule.SelectedItem = ConversionRule.Default;
         // 螢幕工作區比預設視窗矮時（小筆電、高顯示縮放）不要開得比螢幕高，否則下緣會落在螢幕外
-        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
-    }
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);    }
 
     private static string Base => AppContext.BaseDirectory;
     private static Toolset Tools() => new(
@@ -96,15 +98,35 @@ public partial class MainWindow : Window
         RefreshQueue();
     }
 
+    // 佇列的一項：畫面顯示檔名，選取時取完整路徑（不同資料夾可能有同名檔）
+    private sealed record QueuedFile(string Path)
+    {
+        public string Name => System.IO.Path.GetFileName(Path);
+        public override string ToString() => Name;   // 螢幕報讀軟體與 UI Automation 讀到的名稱
+    }
+
     private void RefreshQueue()
     {
-        FileList.ItemsSource = null;
-        FileList.ItemsSource = _inputs.Select(p => Path.GetFileName(p) ?? p).ToList();
+        FileList.ItemsSource = _inputs.Select(p => new QueuedFile(p)).ToList();
         FileCount.Text = $"共 {_inputs.Count} 個";
         bool any = _inputs.Count > 0;
         DropEmpty.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
         DropList.Visibility  = any ? Visibility.Visible   : Visibility.Collapsed;
-        BtnConvert.IsEnabled = any;
+        BtnConvert.IsEnabled = any && !_converting;
+        RefreshPreviewButton();
+    }
+
+    private void OnQueueSelectionChanged(object s, SelectionChangedEventArgs e) => RefreshPreviewButton();
+
+    private void RefreshPreviewButton() =>
+        BtnPreview.IsEnabled = TxtPreview.CanOpen(SelectedPaths(), _converting);
+
+    private List<string> SelectedPaths() => FileList.SelectedItems.Cast<QueuedFile>().Select(f => f.Path).ToList();
+
+    private void OnPreview(object s, RoutedEventArgs e)
+    {
+        if (SelectedPaths() is [var txtPath])
+            new ChapterPreviewWindow(txtPath) { Owner = this }.ShowDialog();
     }
 
     private async void OnConvert(object s, RoutedEventArgs e)
@@ -115,7 +137,7 @@ public partial class MainWindow : Window
         {
             MessageBox.Show("請至少選一種輸出格式（EPUB 或 MOBI）。"); return;
         }
-        BtnConvert.IsEnabled = false;
+        SetConverting(true);
         BtnOpenFolder.IsEnabled = false;   // 這一輪有產出才重新啟用，避免開到上一輪的資料夾
         Log.Clear();
 
@@ -137,7 +159,14 @@ public partial class MainWindow : Window
         {
             Log.AppendText("\nStatus：失敗\nRoot Cause：" + ex.Message + "\n");
         }
-        finally { BtnConvert.IsEnabled = true; }
+        finally { SetConverting(false); }
+    }
+
+    private void SetConverting(bool converting)
+    {
+        _converting = converting;
+        BtnConvert.IsEnabled = !converting && _inputs.Count > 0;
+        RefreshPreviewButton();
     }
 
     private ConversionOptions ReadOptions() => new()

@@ -27,7 +27,7 @@ Add-Type -Namespace LayoutCheck -Name Native -MemberDefinition @'
 '@
 
 # MainWindow.xaml 裡由上到下的控制項（x:Name 即 UI Automation 的 AutomationId）
-$ControlIds = 'ChkEpub', 'OutputDirLabel', 'CmbRule', 'RbSerif', 'ChkVertical', 'ChkQuotes', 'BtnConvert', 'Log', 'BtnOpenFolder'
+$ControlIds = 'BtnPreview', 'ChkEpub', 'OutputDirLabel', 'CmbRule', 'RbSerif', 'ChkVertical', 'ChkQuotes', 'BtnConvert', 'Log', 'BtnOpenFolder'
 $RootScrollId = 'RootScroll'
 $LogId = 'Log'
 
