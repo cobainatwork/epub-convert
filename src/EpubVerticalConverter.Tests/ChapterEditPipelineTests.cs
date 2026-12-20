@@ -86,6 +86,23 @@ public class ChapterEditPipelineTests : IDisposable
     }
 
     [Fact]
+    public void Heading_elements_follow_the_table_of_contents_after_deleting_only_the_first_part_of_a_three_level_book()
+    {
+        var txt = WriteTxt(Book(
+            "第一部 天", "第一卷 起", "第一章 a", "第二章 b", "第二卷 承", "第一章 c",
+            "第二部 地", "第一卷 轉", "第一章 d", "第二卷 合", "第一章 e"));
+        ChapterSettings.Delete(txt, [Line(0)]);
+
+        var (zip, _) = Convert(txt);
+        using var _z = zip;
+
+        Assert.Equal(
+            ["簡介:h1", "第一卷 起:h1", "第一章 a:h2", "第二章 b:h2", "第二卷 承:h1", "第一章 c:h2",
+             "第二部 地:h1", "第一卷 轉:h2", "第一章 d:h3", "第二卷 合:h2", "第一章 e:h3"],
+            Headings(zip));
+    }
+
+    [Fact]
     public void Heading_elements_follow_the_table_of_contents_after_deleting_the_first_volume_of_a_two_level_book()
     {
         // 第一行是簡介（之後的行號都多 1）；刪除第一卷後，其下兩章與簡介都在目錄最外層

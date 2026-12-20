@@ -87,7 +87,7 @@ public class ChapterIssueTests : IDisposable
         var book = Load(Book("第一章 a:5", "第二章 b:5", "第三章 c:50"));
         Assert.Equal(["第一章 a", "第二章 b"], TooShort(book, 10));
 
-        // 刪除第二章（#18 的編修）：標題行與內文併入第一章
+        // 刪除第二章（#18 的編修）：章節標題與內文併入第一章
         var (a, b) = (book.Chapters[0], book.Chapters[1]);
         var edited = book with { Chapters = [a with { Paragraphs = [.. a.Paragraphs, b.Title, .. b.Paragraphs] }, book.Chapters[2]] };
 

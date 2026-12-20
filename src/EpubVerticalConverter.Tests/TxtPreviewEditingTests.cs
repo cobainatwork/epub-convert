@@ -253,6 +253,17 @@ public class TxtPreviewEditingTests : IDisposable
     }
 
     [Fact]
+    public void Three_levels_deleting_only_the_first_part_puts_its_volumes_in_the_group_before_the_second_part()
+    {
+        var browser = TxtPreviewBrowser.Load(Txt(ThreeLevels), 0);
+
+        browser = browser.Delete([Row(browser, "第一部 甲")]).Browser;
+
+        // 分組以剩下的最上層單位（部）為準；第一部的卷雖然在目錄最外層，與「第一部之前的卷」一樣歸入之前那組
+        Assert.Equal(["（第一部之前）|4 章", "第二部 乙|4 章"], browser.Groups.Select(g => $"{g.Name}|{g.Detail}"));
+    }
+
+    [Fact]
     public void Two_levels_deleting_every_volume_groups_every_100_chapters_like_one_level()
     {
         var browser = TxtPreviewBrowser.Load(Txt(TwoLevels), 0);
