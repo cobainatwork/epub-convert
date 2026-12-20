@@ -56,10 +56,17 @@ public sealed class EpubPackage : IDisposable
         using var archive = ZipFile.OpenRead(epubPath);
         EnsureWithinUnpackLimits(archive);   // 先看目錄資訊，超限就在寫出任何檔案之前拒絕
 
+        return Create(workDir => archive.ExtractToDirectory(workDir, overwriteFiles: true));
+    }
+
+    /// <summary>由 <paramref name="writeInto"/> 直接在新的暫存工作目錄寫出一本未壓縮的書（例如由 TXT 產生），不經壓縮再解壓。</summary>
+    /// <exception cref="InvalidDataException">寫出的內容不是合法的 EPUB 結構。</exception>
+    public static EpubPackage Create(Action<string> writeInto)
+    {
         var workDir = Directory.CreateTempSubdirectory("epubvc_").FullName;
         try
         {
-            archive.ExtractToDirectory(workDir, overwriteFiles: true);
+            writeInto(workDir);
             return new EpubPackage(workDir, LocateOpf(workDir));
         }
         catch

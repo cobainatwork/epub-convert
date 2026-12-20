@@ -1,0 +1,137 @@
+using System.IO.Compression;
+using System.Text;
+using System.Xml;
+using System.Xml.Linq;
+using EpubVerticalConverter.Core.Pipeline;
+using EpubVerticalConverter.Tests.TestData;
+using Xunit;
+
+/// <summary>TXT 來源檔走完整管線。輸出一律照 EPUB 閱讀器的方式以 XML 解析後檢查。</summary>
+public class TxtPipelineTests
+{
+    private const string Book =
+        "這本書的開頭。\n第1章 起\n　　他說<b>&amp;</b>。\n\n第二章 承\n2024年。\n";
+
+    private static readonly XNamespace Xhtml = "http://www.w3.org/1999/xhtml";
+    private static readonly XNamespace Ncx = "http://www.daisy.org/z3986/2005/ncx/";
+    private static readonly XNamespace Opf = "http://www.idpf.org/2007/opf";
+
+    private static string WriteTxt(string dir, string text = Book, string name = "小說.TXT")
+    {
+        var path = Path.Combine(dir, name);
+        File.WriteAllText(path, text, new UTF8Encoding(false));
+        return path;
+    }
+
+    private static (ZipArchive zip, List<string> log) Convert(ConversionOptions opts)
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var outEpub = Path.Combine(dir, "out.epub");
+        var log = new List<string>();
+        new ConversionPipeline(TestEnv.Tools()).Run(WriteTxt(dir), outEpub, opts, new SyncProgress(log.Add));
+        return (ZipFile.OpenRead(outEpub), log);
+    }
+
+    private sealed class SyncProgress(Action<string> report) : IProgress<string>
+    {
+        public void Report(string value) => report(value);
+    }
+
+    private static XDocument Xml(ZipArchive zip, string entryName)
+    {
+        using var stream = zip.GetEntry(entryName)!.Open();
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null };
+        using var reader = XmlReader.Create(stream, settings);
+        return XDocument.Load(reader);
+    }
+
+    private static List<XDocument> ChaptersInSpineOrder(ZipArchive zip, string opfEntry)
+    {
+        var opf = Xml(zip, opfEntry);
+        var hrefById = opf.Descendants(Opf + "item").ToDictionary(i => (string)i.Attribute("id")!, i => (string)i.Attribute("href")!);
+        var opfDir = Path.GetDirectoryName(opfEntry)!.Replace('\\', '/');
+        return opf.Descendants(Opf + "itemref")
+            .Select(r => Xml(zip, $"{opfDir}/{hrefById[(string)r.Attribute("idref")!]}"))
+            .ToList();
+    }
+
+    [Fact]
+    public void Txt_becomes_a_vertical_epub_with_one_document_per_chapter_and_matching_tables_of_contents()
+    {
+        var (zip, log) = Convert(new ConversionOptions { OutputEpub = true, OutputMobi = false });
+        using var _ = zip;
+
+        foreach (var entry in zip.Entries.Where(e => e.FullName is var n && (n.EndsWith(".xhtml") || n.EndsWith(".opf") || n.EndsWith(".ncx") || n.EndsWith(".xml"))))
+            Xml(zip, entry.FullName);   // 每份都要是合法 XML
+
+        var opfEntry = zip.Entries.Single(e => e.FullName.EndsWith(".opf")).FullName;
+        var documents = ChaptersInSpineOrder(zip, opfEntry);
+        Assert.Equal(3, documents.Count);   // 開頭文字一頁、兩章各一頁
+        Assert.Equal(["第1章 起", "第二章 承"], documents.Skip(1).Select(d => d.Descendants(Xhtml + "h2").Single().Value));
+
+        var first = documents[1];
+        Assert.Equal(["他說<b>&amp;</b>。"], first.Descendants(Xhtml + "p").Select(p => p.Value));
+        Assert.DoesNotContain(first.Descendants(), e => e.Name.LocalName == "b");
+        Assert.Contains(documents[2].Descendants(Xhtml + "span"), s => (string?)s.Attribute("class") == "tcy" && s.Value == "2024");
+
+        // 基礎樣式表先於直排樣式載入
+        var links = first.Descendants(Xhtml + "link").Select(l => (string)l.Attribute("href")!).ToList();
+        Assert.Equal(2, links.Count);
+        Assert.EndsWith("vertical.css", links[1]);
+        var baseCss = new StreamReader(zip.Entries.Single(e => e.FullName.EndsWith("/" + links[0])).Open()).ReadToEnd();
+        Assert.Contains("text-indent: 2em", baseCss);
+
+        // NCX 與 nav 內容一致，每個節點都指向書裡的檔案
+        var ncx = Xml(zip, zip.Entries.Single(e => e.FullName.EndsWith(".ncx")).FullName);
+        var ncxPoints = ncx.Descendants(Ncx + "navPoint")
+            .Select(p => (p.Descendants(Ncx + "text").First().Value, (string)p.Element(Ncx + "content")!.Attribute("src")!)).ToList();
+        var opf = Xml(zip, opfEntry);
+        var navHref = (string)opf.Descendants(Opf + "item").Single(i => (string?)i.Attribute("properties") == "nav").Attribute("href")!;
+        var opfDir = Path.GetDirectoryName(opfEntry)!.Replace('\\', '/');
+        var navPoints = Xml(zip, $"{opfDir}/{navHref}").Descendants(Xhtml + "a")
+            .Select(a => (a.Value, (string)a.Attribute("href")!)).ToList();
+        Assert.Equal(["第1章 起", "第二章 承"], ncxPoints.Skip(1).Select(p => p.Item1));
+        Assert.Equal(ncxPoints, navPoints);
+        Assert.All(ncxPoints, p => Assert.NotNull(zip.GetEntry($"{opfDir}/{p.Item2}")));
+
+        Assert.Contains("偵測到 2 章", log);
+    }
+
+    [Fact]
+    public void Txt_and_epub_convert_side_by_side_in_one_batch_and_a_failing_txt_does_not_stop_the_others()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var txt = WriteTxt(dir);
+        var epub = MinimalEpub.Create(dir);
+        var broken = Path.Combine(dir, "壞檔.txt");
+        File.WriteAllBytes(broken, [0xB5, 0xDA, 0xD2, 0xBB, 0xD5, 0xC2]);   // GB18030，這張票還不支援
+        var log = Path.Combine(dir, "batch.log");
+
+        var results = new BatchConverter(TestEnv.Tools()).Run(
+            [txt, broken, epub], new ConversionOptions { OutputEpub = true, OutputMobi = true }, new SyncProgress(_ => { }), log);
+
+        Assert.True(results[0].Success, results[0].Error);
+        Assert.Equal(["小說.vertical.epub", "小說.vertical.mobi"], results[0].Outputs.Select(Path.GetFileName));
+        Assert.All(results[0].Outputs, file => Assert.True(File.Exists(file)));
+        Assert.False(results[1].Success);
+        Assert.True(results[2].Success, results[2].Error);
+
+        var logText = File.ReadAllText(log);
+        Assert.Contains("偵測到 2 章", logText);
+        Assert.Contains("✗ 失敗：無法判斷文字編碼", logText);
+    }
+
+    [Fact]
+    public void Horizontal_txt_output_is_named_after_the_source_file_and_still_indents_paragraphs()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+
+        var result = Assert.Single(new BatchConverter(TestEnv.Tools()).Run(
+            [WriteTxt(dir)], new ConversionOptions { OutputEpub = true, OutputMobi = false, Vertical = false }, new SyncProgress(_ => { })));
+
+        Assert.Equal(Path.Combine(dir, "小說.horizontal.epub"), Assert.Single(result.Outputs));
+        using var zip = ZipFile.OpenRead(result.Outputs[0]);
+        Assert.DoesNotContain(zip.Entries, e => e.FullName.EndsWith("vertical.css"));
+        Assert.Contains("text-indent: 2em", new StreamReader(zip.Entries.Single(e => e.FullName.EndsWith("base.css")).Open()).ReadToEnd());
+    }
+}

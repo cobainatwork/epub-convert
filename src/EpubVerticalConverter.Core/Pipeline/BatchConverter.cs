@@ -5,7 +5,7 @@ namespace EpubVerticalConverter.Core.Pipeline;
 /// <summary>單一檔案的批次轉換結果。Outputs 是這本書實際留下的檔案；失敗時通常為空，但 EPUB 已寫出而 MOBI 沒做成時仍會列出 EPUB。</summary>
 public sealed record BatchItemResult(string Input, bool Success, string? Error, IReadOnlyList<string> Outputs);
 
-/// <summary>批次轉換多個 EPUB：逐檔執行，單檔失敗不中斷其餘，並可同步寫入日誌檔。要 MOBI 卻沒有可用的 kindlegen.exe（缺檔或不是認得的版本）時，開跑前提示一次並改為輸出 EPUB。</summary>
+/// <summary>批次轉換多個來源檔（EPUB、TXT）：逐檔執行，單檔失敗不中斷其餘，並可同步寫入日誌檔。要 MOBI 卻沒有可用的 kindlegen.exe（缺檔或不是認得的版本）時，開跑前提示一次並改為輸出 EPUB。</summary>
 public sealed class BatchConverter
 {
     private readonly Toolset _tools;
@@ -38,10 +38,12 @@ public sealed class BatchConverter
         var effectiveOpts = mobiSkipped ? opts with { OutputEpub = true, OutputMobi = false } : opts;
 
         var results = new List<BatchItemResult>(inputs.Count);
+        // 這一批已分配出去的 EPUB 路徑。Windows 檔名不分大小寫，比對也不分
+        var claimedOutputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < inputs.Count; i++)
         {
             report.Report($"[{i + 1}/{inputs.Count}] {Path.GetFileName(inputs[i])}");
-            results.Add(ConvertOne(inputs[i], effectiveOpts, outputDir, report));
+            results.Add(ConvertOne(inputs[i], effectiveOpts, outputDir, claimedOutputs, report));
         }
 
         var succeeded = results.Count(r => r.Success);
@@ -50,11 +52,12 @@ public sealed class BatchConverter
     }
 
     /// <summary>轉換單一檔案；失敗時回報並回傳失敗結果，不擲例外（批次不因單檔中斷）。</summary>
-    private BatchItemResult ConvertOne(string input, ConversionOptions opts, string? outputDir, IProgress<string> report)
+    private BatchItemResult ConvertOne(string input, ConversionOptions opts, string? outputDir, HashSet<string> claimedOutputs, IProgress<string> report)
     {
+        string? outEpub = null;
         try
         {
-            var outEpub = PrepareOutputEpubPath(input, opts, outputDir);
+            outEpub = ClaimOutputEpubPath(input, opts, outputDir, claimedOutputs, report);
             var outputs = new ConversionPipeline(_tools).Run(input, outEpub, opts, report);
             report.Report("  ✓ 完成");
             return new BatchItemResult(input, true, null, outputs);
@@ -62,18 +65,33 @@ public sealed class BatchConverter
         catch (Exception ex)
         {
             report.Report($"  ✗ 失敗：{ex.Message}");
-            return new BatchItemResult(input, false, ex.Message, (ex as PartialConversionException)?.KeptOutputs ?? []);
+            var kept = (ex as PartialConversionException)?.KeptOutputs ?? [];
+            // 什麼都沒留下就把檔名還回去，後面的書不必為了一本失敗的書改名
+            if (kept.Count == 0 && outEpub is not null) claimedOutputs.Remove(outEpub);
+            return new BatchItemResult(input, false, ex.Message, kept);
         }
     }
 
-    private static string PrepareOutputEpubPath(string input, ConversionOptions opts, string? outputDir)
+    /// <summary>
+    /// 輸出 EPUB 的路徑（MOBI 跟著它命名）。同一批已有書用了這個檔名時，改用「名稱 (2)」「名稱 (3)」…，並在記錄區說明；
+    /// 上一次轉換留下的同名舊檔則照舊覆寫。這是使用者 2026-12-20 決定的行為。
+    /// </summary>
+    private static string ClaimOutputEpubPath(string input, ConversionOptions opts, string? outputDir, HashSet<string> claimedOutputs, IProgress<string> report)
     {
         var dir = string.IsNullOrWhiteSpace(outputDir)
             ? Path.GetDirectoryName(Path.GetFullPath(input))!
             : outputDir;
         Directory.CreateDirectory(dir);
-        var suffix = opts.Vertical ? ".vertical" : ".horizontal";
-        return Path.Combine(dir, Path.GetFileNameWithoutExtension(input) + suffix + ".epub");
+        var name = Path.GetFileNameWithoutExtension(input);
+        var suffix = opts.Vertical ? ".vertical.epub" : ".horizontal.epub";
+
+        var path = Path.GetFullPath(Path.Combine(dir, name + suffix));
+        for (var n = 2; !claimedOutputs.Add(path); n++)
+            path = Path.GetFullPath(Path.Combine(dir, $"{name} ({n}){suffix}"));
+
+        if (!Path.GetFileName(path).Equals(name + suffix, StringComparison.OrdinalIgnoreCase))
+            report.Report($"  提示：同一批已有同名的輸出檔，這本改存為「{Path.GetFileName(path)}」。");
+        return path;
     }
 
     private static StreamWriter CreateLog(string path)

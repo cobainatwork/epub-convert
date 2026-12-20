@@ -24,7 +24,7 @@
       <!-- 標題 -->
       <StackPanel Grid.Row="0">
         <TextBlock Text="直排轉換器" Style="{StaticResource Title}"/>
-        <TextBlock Text="簡體 EPUB　→　繁體直排 EPUB / Kindle MOBI" Style="{StaticResource Subtitle}"/>
+        <TextBlock Text="簡體 EPUB / TXT　→繁體直排 EPUB / Kindle MOBI" Style="{StaticResource Subtitle}"/>
       </StackPanel>
 
       <!-- 拖曳區 -->
@@ -35,7 +35,7 @@
 
         <!-- 空狀態 -->
         <StackPanel x:Name="DropEmpty" HorizontalAlignment="Center" VerticalAlignment="Center">
-          <TextBlock Text="把簡體 EPUB 拖到這裡（可多檔）" FontSize="16" Foreground="{StaticResource InkSoft}"
+          <TextBlock Text="把簡體 EPUB 或 TXT 拖到這裡（可多檔）" FontSize="16" Foreground="{StaticResource InkSoft}"
                      HorizontalAlignment="Center"/>
           <Button Content="選擇檔案…" Style="{StaticResource SecondaryButton}"
                   HorizontalAlignment="Center" Margin="0,14,0,0" Click="OnBrowse"/>

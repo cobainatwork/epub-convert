@@ -5,6 +5,7 @@ using EpubVerticalConverter.Core.Css;
 using EpubVerticalConverter.Core.Epub;
 using EpubVerticalConverter.Core.Fonts;
 using EpubVerticalConverter.Core.Mobi;
+using EpubVerticalConverter.Core.Txt;
 
 namespace EpubVerticalConverter.Core.Pipeline;
 
@@ -24,13 +25,13 @@ public sealed class ConversionPipeline
     public ConversionPipeline(Toolset tools) => _tools = tools;
 
     /// <summary>回傳這次實際留下的檔案（EPUB、MOBI）。MOBI 沒做成而 EPUB 已留下時擲 <see cref="PartialConversionException"/>。</summary>
-    public IReadOnlyList<string> Run(string inputEpub, string outputEpub, ConversionOptions opts, IProgress<string> progress)
+    /// <param name="input">來源檔：EPUB，或副檔名為 .txt（不分大小寫）的 TXT。</param>
+    public IReadOnlyList<string> Run(string input, string outputEpub, ConversionOptions opts, IProgress<string> progress)
     {
         if (!opts.HasOutput)
             throw new ArgumentException("至少須選取一種輸出格式（OutputEpub 或 OutputMobi）。");
 
-        progress.Report("載入 EPUB…");
-        using var pkg = EpubPackage.Load(inputEpub);
+        using var pkg = OpenSource(input, progress);
 
         var conv = OpenConverter(_tools.OpenCcDataDir, opts.OpenCcConfig);
         using var _ = conv as IDisposable;
@@ -74,6 +75,21 @@ public sealed class ConversionPipeline
         }
         progress.Report("完成。");
         return outputs;
+    }
+
+    /// <summary>把來源檔放進暫存工作目錄：EPUB 解壓縮，TXT 切章後直接寫出書的檔案。</summary>
+    private static EpubPackage OpenSource(string input, IProgress<string> progress)
+    {
+        if (!Path.GetExtension(input).Equals(".txt", StringComparison.OrdinalIgnoreCase))
+        {
+            progress.Report("載入 EPUB…");
+            return EpubPackage.Load(input);
+        }
+
+        progress.Report("讀取 TXT…");
+        var book = TxtBook.Load(input);
+        progress.Report($"偵測到 {book.Chapters.Count} 章");
+        return EpubPackage.Create(workDir => TxtEpubWriter.WriteTo(workDir, book));
     }
 
     /// <summary>由剛打包好的 EPUB 產生 MOBI。沒要求輸出 EPUB 時它只是中繼檔，不論 MOBI 成敗都刪除。</summary>

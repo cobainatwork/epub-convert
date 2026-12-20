@@ -159,4 +159,62 @@ public class BatchConverterTests
         Assert.True(File.Exists(log));
         Assert.Contains("批次完成", File.ReadAllText(log));
     }
+
+    /// <summary>來源檔都叫 sample，輸出同一個資料夾：sample.epub、Sample.txt、另一個資料夾的 sample.epub。</summary>
+    private static string[] ThreeSourcesNamedSample()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var txt = Path.Combine(dir, "Sample.txt");
+        File.WriteAllText(txt, "第1章 起\n內文");
+        return [MinimalEpub.Create(dir), txt, MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName)];
+    }
+
+    [Fact]
+    public void Later_sources_in_the_same_batch_with_the_same_output_name_are_numbered_and_the_rename_is_logged()
+    {
+        var outDir = Directory.CreateTempSubdirectory().FullName;
+        var log = Path.Combine(outDir, "batch.log");
+
+        var results = new BatchConverter(TestEnv.Tools()).Run(
+            ThreeSourcesNamedSample(), new ConversionOptions { OutputEpub = true, OutputMobi = true }, NoProgress, log, outDir);
+
+        Assert.All(results, r => Assert.True(r.Success, r.Error));
+        Assert.Equal(
+            [["sample.vertical.epub", "sample.vertical.mobi"],
+             ["Sample (2).vertical.epub", "Sample (2).vertical.mobi"],
+             ["sample (3).vertical.epub", "sample (3).vertical.mobi"]],
+            results.Select(r => r.Outputs.Select(Path.GetFileName).ToArray()));
+        Assert.All(results.SelectMany(r => r.Outputs), file => Assert.True(File.Exists(file)));
+        Assert.Contains("同一批已有同名的輸出檔，這本改存為「Sample (2).vertical.epub」", File.ReadAllText(log));
+    }
+
+    [Fact]
+    public void A_book_that_failed_without_output_does_not_force_the_next_one_to_be_renamed()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var broken = Path.Combine(dir, "sample.txt");
+        File.WriteAllBytes(broken, [0xB5, 0xDA]);   // 不是 UTF-8，轉換失敗
+
+        var results = new BatchConverter(TestEnv.Tools()).Run(
+            [broken, MinimalEpub.Create(dir)], new ConversionOptions { OutputEpub = true, OutputMobi = false }, NoProgress);
+
+        Assert.False(results[0].Success);
+        Assert.Equal("sample.vertical.epub", Path.GetFileName(Assert.Single(results[1].Outputs)));
+    }
+
+    [Fact]
+    public void An_output_left_by_an_earlier_batch_is_still_overwritten_not_renamed()
+    {
+        var outDir = Directory.CreateTempSubdirectory().FullName;
+        var old = Path.Combine(outDir, "sample.vertical.epub");
+        File.WriteAllText(old, "上一次的舊檔");
+
+        var result = Assert.Single(new BatchConverter(TestEnv.Tools()).Run(
+            [MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName)],
+            new ConversionOptions { OutputEpub = true, OutputMobi = false }, NoProgress, outputDir: outDir));
+
+        Assert.Equal(old, Assert.Single(result.Outputs));
+        Assert.NotEqual("上一次的舊檔", File.ReadAllText(old));
+        Assert.Single(Directory.GetFiles(outDir));
+    }
 }

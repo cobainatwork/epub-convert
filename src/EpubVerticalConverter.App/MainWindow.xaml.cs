@@ -54,7 +54,7 @@ public partial class MainWindow : Window
 
     private void OnBrowse(object s, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog { Filter = "EPUB 檔 (*.epub)|*.epub", Multiselect = true };
+        var dlg = new OpenFileDialog { Filter = "EPUB 或 TXT 檔 (*.epub;*.txt)|*.epub;*.txt", Multiselect = true };
         if (dlg.ShowDialog() == true) AddInputs(dlg.FileNames);
     }
 
@@ -83,13 +83,14 @@ public partial class MainWindow : Window
     // 累加進佇列（去重，保留既有），符合「佇列」語意
     private void AddInputs(IEnumerable<string> paths)
     {
-        var epubs = paths.Where(p => p.EndsWith(".epub", StringComparison.OrdinalIgnoreCase)).ToList();
-        if (epubs.Count == 0)
+        var sources = paths.Where(p => p.EndsWith(".epub", StringComparison.OrdinalIgnoreCase)
+                                    || p.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (sources.Count == 0)
         {
-            if (_inputs.Count == 0) MessageBox.Show("請選擇 .epub 檔（可多個）。");
+            if (_inputs.Count == 0) MessageBox.Show("請選擇 .epub 或 .txt 檔（可多個）。");
             return;
         }
-        foreach (var p in epubs)
+        foreach (var p in sources)
             if (!_inputs.Any(x => string.Equals(x, p, StringComparison.OrdinalIgnoreCase)))
                 _inputs.Add(p);
         RefreshQueue();
