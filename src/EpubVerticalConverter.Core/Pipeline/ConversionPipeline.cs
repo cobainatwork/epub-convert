@@ -1,6 +1,5 @@
 using System.Text;
 using System.Xml.Linq;
-using AngleSharp.Html.Parser;
 using EpubVerticalConverter.Core.Convert;
 using EpubVerticalConverter.Core.Css;
 using EpubVerticalConverter.Core.Epub;
@@ -110,11 +109,10 @@ public sealed class ConversionPipeline
     /// <summary>逐一轉換內文 XHTML（單次解析：簡轉繁＋標點正規化＋直排連結注入），回傳全書用到的字（供字型子集化）。</summary>
     private static HashSet<Rune> ConvertContentDocuments(EpubPackage pkg, TextConverter textConv, PunctuationNormalizer punct, bool linkVerticalCss)
     {
-        var parser = new HtmlParser();
         var usedRunes = new HashSet<Rune>();
         foreach (var docPath in pkg.ContentDocumentPaths)
         {
-            var doc = parser.ParseDocument(File.ReadAllText(docPath));
+            var doc = XhtmlSerializer.Parse(File.ReadAllText(docPath));
             textConv.ConvertDocument(doc);
             punct.Normalize(doc.Body!);
             if (linkVerticalCss)
