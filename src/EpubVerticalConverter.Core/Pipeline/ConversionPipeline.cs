@@ -89,7 +89,8 @@ public sealed class ConversionPipeline
         progress.Report("讀取 TXT…");
         var book = TxtBook.Load(input);
         progress.Report($"偵測到 {book.Chapters.Count} 章");
-        return EpubPackage.Create(workDir => TxtEpubWriter.WriteTo(workDir, book));
+        var cover = TxtCover.Find(input, progress);
+        return EpubPackage.Create(workDir => TxtEpubWriter.WriteTo(workDir, book, cover));
     }
 
     /// <summary>由剛打包好的 EPUB 產生 MOBI。沒要求輸出 EPUB 時它只是中繼檔，不論 MOBI 成敗都刪除。</summary>
