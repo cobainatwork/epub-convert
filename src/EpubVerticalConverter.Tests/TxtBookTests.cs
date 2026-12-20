@@ -65,10 +65,17 @@ public class TxtBookTests
     public void A_file_over_200_mb_is_refused_before_it_is_read()
     {
         var path = WriteTxt([]);
-        using (var file = File.OpenWrite(path)) file.SetLength(200L * 1024 * 1024 + 1);
+        try
+        {
+            using (var file = File.OpenWrite(path)) file.SetLength(200L * 1024 * 1024 + 1);
 
-        var error = Assert.Throws<InvalidDataException>(() => TxtBook.Load(path));
-        Assert.Contains("200 MB", error.Message);
+            var error = Assert.Throws<InvalidDataException>(() => TxtBook.Load(path));
+            Assert.Contains("200 MB", error.Message);
+        }
+        finally
+        {
+            File.Delete(path);   // 200 MB 的暫存檔不能每跑一次測試就留一份
+        }
     }
 
     [Fact]
