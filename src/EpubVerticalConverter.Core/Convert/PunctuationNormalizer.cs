@@ -23,6 +23,8 @@ public sealed class PunctuationNormalizer
 
     public void Normalize(INode root)
     {
+        // 直引號要看整個段落才能配對，先於逐文字節點的轉換
+        if (_quotes) StraightQuotePairer.Pair(root);
         // 單次走訪：先轉換該文字節點，再（直排時）做縱中橫包裹。
         // CollectTextNodes 取的是快照，Wrap 的 ReplaceChild 不影響快照中其他葉節點。
         foreach (var text in CollectTextNodes(root))
@@ -32,7 +34,7 @@ public sealed class PunctuationNormalizer
         }
     }
 
-    private static List<IText> CollectTextNodes(INode node)
+    internal static List<IText> CollectTextNodes(INode node)
     {
         var list = new List<IText>();
         void Recurse(INode n)
@@ -132,7 +134,7 @@ public sealed class PunctuationNormalizer
         return true;
     }
 
-    private static bool IsLatin(char? c) => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z';
+    internal static bool IsLatin(char? c) => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z';
     private static bool IsDigit(char? c) => c is >= '0' and <= '9';
     private static bool IsCjkCtx(char? c) => c.HasValue && Cjk.IsCjk(c.Value);
 }

@@ -102,6 +102,72 @@ public class PunctuationNormalizerTests
     }
 
     [Fact]
+    public void Pairs_straight_double_quotes_into_corner_brackets()
+    {
+        Assert.Equal("<p>他說「你好」</p>", Run("<p>他說\"你好\"</p>", fullWidth: false, tcy: false));
+    }
+
+    [Fact]
+    public void Pairs_nested_straight_quotes()
+    {
+        Assert.Equal("<p>「他說『好』吧」</p>", Run("<p>\"他說'好'吧\"</p>", fullWidth: false, tcy: false));
+    }
+
+    [Fact]
+    public void Pairs_straight_quotes_across_inline_formatting()
+    {
+        Assert.Equal("<p>「他說<b>好</b>」</p>", Run("<p>\"他說<b>好</b>\"</p>", fullWidth: false, tcy: false));
+    }
+
+    [Fact]
+    public void Odd_straight_quotes_stay_only_in_their_paragraph()
+    {
+        // 外層 div 不是配對範圍：第一段少打一個引號，不影響第二段
+        Assert.Equal("<div><p>\"他說\"好\"</p><p>「你好」</p></div>",
+            Run("<div><p>\"他說\"好\"</p><p>\"你好\"</p></div>", fullWidth: false, tcy: false));
+    }
+
+    [Fact]
+    public void Odd_count_of_one_quote_kind_keeps_only_that_kind()
+    {
+        Assert.Equal("<p>「他說'好」</p>", Run("<p>\"他說'好\"</p>", fullWidth: false, tcy: false));
+    }
+
+    [Fact]
+    public void Apostrophes_are_not_straight_quotes()
+    {
+        Assert.Equal("<p>「don't」與『It's』</p>",
+            Run("<p>\"don't\"與'It's'</p>", fullWidth: false, tcy: false));
+    }
+
+    [Fact]
+    public void Leaves_straight_quotes_in_paragraph_without_cjk()
+    {
+        Assert.Equal("<p>He said \"hi\"</p>", Run("<p>He said \"hi\"</p>", fullWidth: false, tcy: false));
+    }
+
+    [Fact]
+    public void Straight_quotes_inside_style_are_not_counted()
+    {
+        // 若計入 style 裡的單一 "，總數變單數，整段會保留原樣
+        Assert.Equal("<p>「好」<style>q{quotes:\"}</style></p>",
+            Run("<p>\"好\"<style>q{quotes:\"}</style></p>", fullWidth: false, tcy: false));
+    }
+
+    [Fact]
+    public void Leaves_straight_quotes_when_quote_normalization_is_off()
+    {
+        Assert.Equal("<p>他說\"你好\"</p>", Run("<p>他說\"你好\"</p>", fullWidth: false, tcy: false, quotes: false));
+    }
+
+    [Fact]
+    public void Straight_quote_pairing_is_idempotent()
+    {
+        var once = Run("<div><p>\"他說'好'\"</p><p>\"單\"數\"</p></div>");
+        Assert.Equal(once, Run(once));
+    }
+
+    [Fact]
     public void Does_not_wrap_decimal_or_thousands_digits()
     {
         Assert.Equal("3.14", Run("3.14", fullWidth:false, quotes:false));
