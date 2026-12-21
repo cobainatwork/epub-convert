@@ -1,9 +1,10 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 
 namespace EpubVerticalConverter.Core.Convert;
 
-/// <summary>直排標點正規化：引號改直角引號、半形標點上下文式轉全形、連續數字包 tcy。</summary>
+/// <summary>直排標點正規化：引號改直角引號、半形標點上下文式轉全形、英數字直立、連續數字包 tcy。</summary>
 public sealed class PunctuationNormalizer
 {
     private static readonly Dictionary<char, char> HalfToFull = new()
@@ -12,13 +13,17 @@ public sealed class PunctuationNormalizer
         [';'] = '；', ['('] = '（', [')'] = '）', ['.'] = '。',
     };
 
-    private readonly bool _fullWidth, _tcy, _quotes;
+    // 只比對半形數字；緊鄰任何 ASCII 可見字元（3.14、X5、UTF-8）就不是獨立的數字
+    private static readonly Regex UprightDigitRun = new(@"(?<![\x21-\x7E])[0-9]+(?![\x21-\x7E])", RegexOptions.Compiled);
 
-    public PunctuationNormalizer(bool fullWidthPunctuation, bool tcyDigits, bool normalizeQuotes)
+    private readonly bool _fullWidth, _tcy, _quotes, _upright;
+
+    public PunctuationNormalizer(bool fullWidthPunctuation, bool tcyDigits, bool normalizeQuotes, bool uprightAlphanumerics)
     {
         _fullWidth = fullWidthPunctuation;
         _tcy = tcyDigits;
         _quotes = normalizeQuotes;
+        _upright = uprightAlphanumerics;
     }
 
     public void Normalize(INode root)
@@ -30,6 +35,7 @@ public sealed class PunctuationNormalizer
         foreach (var text in CollectTextNodes(root))
         {
             text.TextContent = TransformText(text.TextContent);
+            if (_upright) text.TextContent = MakeDigitsUpright(text.TextContent);
             if (_tcy) DigitWrapper.Wrap(text);
         }
     }
@@ -112,6 +118,17 @@ public sealed class PunctuationNormalizer
         }
         return true;
     }
+
+    /// <summary>
+    /// 英數字直立（數字部分）：1 位與 5 位以上的半形數字，兩側緊鄰字元都不是 ASCII 可見字元、且有中文鄰居時，逐字轉全形。
+    /// 2–4 位留給縱中橫。只比對半形數字，轉過的全形數字不會再被處理。
+    /// </summary>
+    private static string MakeDigitsUpright(string s) => UprightDigitRun.Replace(s, m =>
+        IsTcyLength(m.Length) || !HasChineseNeighbor(s, m.Index, m.Index + m.Length) ? m.Value : ToFullWidthDigits(m.Value));
+
+    private static bool IsTcyLength(int digits) => digits is >= 2 and <= 4;
+
+    private static string ToFullWidthDigits(string digits) => string.Concat(digits.Select(d => (char)(d - '0' + '０')));
 
     /// <summary>往前、往後各找最近一個非半形空格字元，任一側是中文字或全形標點；段落頭尾不算。</summary>
     private static bool HasChineseNeighbor(string s, int start, int end)

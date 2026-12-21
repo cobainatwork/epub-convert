@@ -39,6 +39,7 @@ public partial class MainWindow : Window
         ChkVertical.IsChecked = o.Vertical;
         ChkFullWidth.IsChecked = o.FullWidthPunctuation;
         ChkTcy.IsChecked = o.TcyDigits;
+        ChkUpright.IsChecked = o.UprightAlphanumerics;
         ChkQuotes.IsChecked = o.NormalizeQuotes;
         if (Directory.Exists(last.OutputDir)) SetOutputDir(last.OutputDir);
     }
@@ -205,6 +206,7 @@ public partial class MainWindow : Window
         Font = RbSans.IsChecked == true ? FontChoice.Sans : FontChoice.Serif,
         FullWidthPunctuation = ChkFullWidth.IsChecked == true,
         TcyDigits = ChkTcy.IsChecked == true,
+        UprightAlphanumerics = ChkUpright.IsChecked == true,
         NormalizeQuotes = ChkQuotes.IsChecked == true,
         ShortChapterThreshold = AppSettings.Load(AppSettings.DefaultPath).ShortChapterThreshold,
     };
@@ -214,12 +216,13 @@ public partial class MainWindow : Window
         if (_folderToOpen is not null) Process.Start("explorer.exe", _folderToOpen);
     }
 
-    // 橫排時，縱中橫與嵌入字型選擇無作用，停用以避免誤會
+    // 橫排時，縱中橫、英數字直立與嵌入字型選擇無作用，停用以避免誤會
     private void OnVerticalToggled(object s, RoutedEventArgs e)
     {
         if (ChkTcy is null) return;   // 載入期 Checked 事件可能早於其他控制項建立
         var opts = ReadOptions();
         ChkTcy.IsEnabled = opts.TcyDigitsAvailable;
+        ChkUpright.IsEnabled = opts.UprightAlphanumericsAvailable;
         RbSerif.IsEnabled = opts.FontChoiceAvailable;
         RbSans.IsEnabled = opts.FontChoiceAvailable;
     }

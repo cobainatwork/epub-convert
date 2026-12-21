@@ -39,7 +39,8 @@ public sealed class ConversionPipeline
         var punct = new PunctuationNormalizer(
             fullWidthPunctuation: opts.FullWidthPunctuation,
             tcyDigits: opts.AppliesTcyDigits,
-            normalizeQuotes: opts.NormalizeQuotes);
+            normalizeQuotes: opts.NormalizeQuotes,
+            uprightAlphanumerics: opts.AppliesUprightAlphanumerics);
 
         progress.Report("轉換內文…");
         pkg.RewriteMetadata(conv.Convert, language: "zh-TW");

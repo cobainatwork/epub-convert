@@ -18,8 +18,20 @@ public class ConversionOptionsTests
     {
         var opts = new ConversionOptions { Vertical = vertical };
         Assert.Equal(expected, opts.TcyDigitsAvailable);
+        Assert.Equal(expected, opts.UprightAlphanumericsAvailable);
         Assert.Equal(expected, opts.FontChoiceAvailable);
     }
+
+    [Fact]
+    public void Upright_alphanumerics_is_on_by_default()
+        => Assert.True(new ConversionOptions().UprightAlphanumerics);
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]   // 橫排時即使勾了英數字直立也不套用
+    public void AppliesUprightAlphanumerics_requires_vertical_layout_and_the_setting(bool vertical, bool upright, bool expected)
+        => Assert.Equal(expected, new ConversionOptions { Vertical = vertical, UprightAlphanumerics = upright }.AppliesUprightAlphanumerics);
 
     [Theory]
     [InlineData(true, true, true)]

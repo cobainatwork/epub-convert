@@ -74,6 +74,7 @@ public class AppSettingsTests : IDisposable
         {
             OutputEpub = false, OutputMobi = true, Vertical = false, Font = FontChoice.Sans,
             OpenCcConfig = null, FullWidthPunctuation = false, TcyDigits = false, NormalizeQuotes = false,
+            UprightAlphanumerics = false,
         },
         OutputDir: @"D:\書\輸出");
 
@@ -120,6 +121,7 @@ public class AppSettingsTests : IDisposable
     [InlineData("""{"font": "Comic"}""")]
     [InlineData("""{"outputMobi": "yes"}""")]
     [InlineData("""{"rule": 3}""")]
+    [InlineData("""{"uprightAlphanumerics": "yes"}""")]
     public void Broken_choices_are_dropped_but_the_threshold_is_kept(string brokenField)
     {
         var path = SettingsPath();
@@ -133,6 +135,20 @@ public class AppSettingsTests : IDisposable
 
         Assert.Equal(700, loaded.ShortChapterThreshold);
         Assert.Null(loaded.Choices);
+    }
+
+    [Fact]
+    public void Choices_saved_before_upright_alphanumerics_existed_are_restored_with_it_on()
+    {
+        var path = SettingsPath();
+        new AppSettings(700, NonDefaultChoices).Save(path);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        json["choices"]!.AsObject().Remove("uprightAlphanumerics");
+        File.WriteAllText(path, json.ToJsonString());
+
+        var loaded = AppSettings.Load(path);
+
+        Assert.Equal(NonDefaultChoices with { Options = NonDefaultChoices.Options with { UprightAlphanumerics = true } }, loaded.Choices);
     }
 
     [Fact]

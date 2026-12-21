@@ -5,10 +5,10 @@ using Xunit;
 public class PunctuationNormalizerTests
 {
     private static string Run(string bodyHtml, bool fullWidth = true,
-        bool tcy = true, bool quotes = true)
+        bool tcy = true, bool quotes = true, bool upright = true)
     {
         var doc = new HtmlParser().ParseDocument($"<body>{bodyHtml}</body>");
-        new PunctuationNormalizer(fullWidth, tcy, quotes).Normalize(doc.Body!);
+        new PunctuationNormalizer(fullWidth, tcy, quotes, upright).Normalize(doc.Body!);
         return doc.Body!.InnerHtml;
     }
 
@@ -62,8 +62,8 @@ public class PunctuationNormalizerTests
     [Fact]
     public void Does_not_wrap_single_or_long_digits()
     {
-        Assert.Equal("第5章", Run("第5章", fullWidth: false, quotes: false));
-        Assert.Equal("12345", Run("12345", fullWidth: false, quotes: false));
+        Assert.Equal("第5章", Run("第5章", fullWidth: false, quotes: false, upright: false));
+        Assert.Equal("12345", Run("12345", fullWidth: false, quotes: false, upright: false));
     }
 
     [Fact]
@@ -204,5 +204,50 @@ public class PunctuationNormalizerTests
         Assert.Equal("好...你好~", Run("好...你好~", fullWidth:false, tcy:false, quotes:false));
         Assert.Equal("好……你好～～", Run("好……你好～～", tcy:false, quotes:false));
         Assert.Equal("3.14", Run("3.14", tcy:false, quotes:false));
+    }
+
+    [Theory]
+    [InlineData("第1章", "第１章")]
+    [InlineData("第 1 章", "第 １ 章")]
+    [InlineData("12345人", "１２３４５人")]
+    [InlineData("共 1", "共 １")]                  // 一側有中文鄰居就夠
+    public void Makes_one_digit_and_five_or_more_digit_runs_upright_next_to_chinese(string text, string expected)
+    {
+        Assert.Equal(expected, Run(text, fullWidth: false, quotes: false));
+    }
+
+    [Fact]
+    public void Leaves_two_to_four_digit_runs_to_tcy()
+    {
+        Assert.Equal("<span class=\"tcy\">2024</span>年", Run("2024年", fullWidth: false, quotes: false));
+        // 關掉縱中橫時，2–4 位維持半形，不因英數字直立變成全形
+        Assert.Equal("2024年", Run("2024年", fullWidth: false, tcy: false, quotes: false));
+    }
+
+    [Theory]
+    [InlineData("約3.14倍")]
+    [InlineData("共1,000人")]
+    [InlineData("在12:30時")]
+    [InlineData("X5型")]
+    [InlineData("CO2排放")]
+    [InlineData("UTF-8編碼")]
+    [InlineData("Chapter 1")]
+    [InlineData("page 12345")]
+    public void Does_not_make_digits_upright_next_to_ascii_or_without_chinese_neighbor(string text)
+    {
+        Assert.Equal(text, Run(text, tcy: false, quotes: false));
+    }
+
+    [Fact]
+    public void Sees_brackets_already_made_fullwidth_as_chinese_neighbors()
+    {
+        Assert.Equal("見（１）說明", Run("見(1)說明", tcy: false, quotes: false));
+    }
+
+    [Fact]
+    public void Upright_digits_need_the_option_and_are_stable()
+    {
+        Assert.Equal("第1章", Run("第1章", fullWidth: false, quotes: false, upright: false));
+        Assert.Equal("第１章１２３４５人", Run("第１章１２３４５人", quotes: false));
     }
 }

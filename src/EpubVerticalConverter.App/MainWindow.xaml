@@ -126,6 +126,7 @@
           <StackPanel Orientation="Horizontal" Margin="54,12,0,0">
             <CheckBox x:Name="ChkFullWidth" Content="標點轉全形" IsChecked="True" Margin="0,0,20,0"/>
             <CheckBox x:Name="ChkTcy" Content="數字縱中橫" IsChecked="True" Margin="0,0,20,0"/>
+            <CheckBox x:Name="ChkUpright" Content="英數字直立" IsChecked="True" Margin="0,0,20,0"/>
             <CheckBox x:Name="ChkQuotes" Content="引號正規化" IsChecked="True"/>
           </StackPanel>
         </StackPanel>

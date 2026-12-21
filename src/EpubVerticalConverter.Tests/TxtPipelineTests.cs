@@ -71,7 +71,8 @@ public class TxtPipelineTests : IDisposable
         var opfEntry = zip.Entries.Single(e => e.FullName.EndsWith(".opf")).FullName;
         var documents = ChaptersInSpineOrder(zip, opfEntry);
         Assert.Equal(4, documents.Count);   // 書名頁、開頭文字一頁、兩章各一頁
-        Assert.Equal(["第1章 起", "第二章 承"], documents.Skip(2).Select(d => d.Descendants(Xhtml + "h1").Single().Value));
+        // 直排的內文標題做英數字直立；目錄（NCX）照原文
+        Assert.Equal(["第１章 起", "第二章 承"], documents.Skip(2).Select(d => d.Descendants(Xhtml + "h1").Single().Value));
 
         var first = documents[2];
         Assert.Equal(["他說<b>&amp;</b>。"], first.Descendants(Xhtml + "p").Select(p => p.Value));
@@ -281,7 +282,7 @@ public class TxtPipelineTests : IDisposable
         Assert.Equal(2, top.Count);
         Assert.Empty(top.SelectMany(p => p.Elements(Ncx + "navPoint")));
         var opfEntry = zip.Entries.Single(e => e.FullName.EndsWith(".opf")).FullName;
-        Assert.Equal(["第 1 段", "第 2 段"], ChaptersInSpineOrder(zip, opfEntry).Skip(1).Select(d => d.Descendants(Xhtml + "h1").Single().Value));
+        Assert.Equal(["第 １ 段", "第 ２ 段"], ChaptersInSpineOrder(zip, opfEntry).Skip(1).Select(d => d.Descendants(Xhtml + "h1").Single().Value));
         Assert.Contains("沒有找到章節標題，改為每 10,000 字分一段", log);
     }
 
@@ -319,5 +320,19 @@ public class TxtPipelineTests : IDisposable
         using var zip = ZipFile.OpenRead(result.Outputs[0]);
         Assert.DoesNotContain(zip.Entries, e => e.FullName.EndsWith("vertical.css"));
         Assert.Contains("text-indent: 2em", new StreamReader(zip.Entries.Single(e => e.FullName.EndsWith("base.css")).Open()).ReadToEnd());
+    }
+
+    [Theory]
+    [InlineData(true, "共１２３４５人，第１名。")]
+    [InlineData(false, "共12345人，第1名。")]   // 橫排不套用英數字直立
+    public void Upright_digits_appear_in_chapters_only_in_vertical_layout(bool vertical, string expected)
+    {
+        var (zip, _) = Convert(new ConversionOptions { OutputEpub = true, OutputMobi = false, Vertical = vertical },
+            "第一章 起\n共12345人，第1名。\n");
+        using var _ = zip;
+
+        var opfEntry = zip.Entries.Single(e => e.FullName.EndsWith(".opf")).FullName;
+        var chapter = ChaptersInSpineOrder(zip, opfEntry).Last();
+        Assert.Equal([expected], chapter.Descendants(Xhtml + "p").Select(p => p.Value));
     }
 }
