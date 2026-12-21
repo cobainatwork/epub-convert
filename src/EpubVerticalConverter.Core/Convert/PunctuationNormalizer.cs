@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using AngleSharp.Dom;
 
 namespace EpubVerticalConverter.Core.Convert;
@@ -60,6 +60,12 @@ public sealed class PunctuationNormalizer
             char? next = i + 1 < s.Length ? s[i + 1] : (char?)null;
 
             if (_quotes && TryQuote(c, prev, next, out char q)) { sb.Append(q); continue; }
+            if (_fullWidth && TryReplaceRun(s, i, out string? run, out int runEnd))
+            {
+                sb.Append(run);
+                i = runEnd - 1;
+                continue;
+            }
             if (_fullWidth && TryFullWidth(c, prev, next, out char f)) { sb.Append(f); continue; }
             sb.Append(c);
         }
@@ -80,6 +86,41 @@ public sealed class PunctuationNormalizer
         // 英文字母之間的 ’ 是撇號（don’t），不是引號
         if (c == '’' && IsLatin(prev) && IsLatin(next)) return false;
         return true;
+    }
+
+    /// <summary>
+    /// 整串處理的標點：3 個以上的 . 換成 ……，一串 ~ 換成等長的 ～。
+    /// 旁邊沒有中文鄰居時，~ 串原樣保留；. 串交回逐字規則（不足 3 個時仍可能轉 。）。
+    /// </summary>
+    private static bool TryReplaceRun(string s, int start, out string? result, out int end)
+    {
+        result = null;
+        char c = s[start];
+        end = start;
+        if (c != '.' && c != '~') return false;
+        while (end < s.Length && s[end] == c) end++;
+
+        bool nextToChinese = HasChineseNeighbor(s, start, end);
+        if (c == '.')
+        {
+            if (end - start < 3 || !nextToChinese) return false;
+            result = "……";
+        }
+        else
+        {
+            result = nextToChinese ? new string('～', end - start) : s[start..end];
+        }
+        return true;
+    }
+
+    /// <summary>往前、往後各找最近一個非半形空格字元，任一側是中文字或全形標點；段落頭尾不算。</summary>
+    private static bool HasChineseNeighbor(string s, int start, int end)
+    {
+        int before = start - 1;
+        while (before >= 0 && s[before] == ' ') before--;
+        int after = end;
+        while (after < s.Length && s[after] == ' ') after++;
+        return (before >= 0 && Cjk.IsCjk(s[before])) || (after < s.Length && Cjk.IsCjk(s[after]));
     }
 
     private static bool TryFullWidth(char c, char? prev, char? next, out char result)
