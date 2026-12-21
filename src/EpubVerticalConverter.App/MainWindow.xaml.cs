@@ -19,7 +19,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Title = $"直排轉換器 v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
+        Title = $"簡轉繁直排 v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
         CmbRule.ItemsSource = ConversionRule.All;
         ApplyForm(MainWindowForm.Open(AppSettings.DefaultPath, Tools()));
         Closing += (_, _) => SaveChoices();

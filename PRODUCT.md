@@ -47,7 +47,7 @@ windows
 
 ## Brand Commitments
 
-- 程式名稱：直排轉換器（epub-convert）。
+- 程式名稱：簡轉繁直排（epub-convert）。
 - 介面文字一律台灣繁體中文，中文與英文、數字之間加半形空格。
 
 ## Evidence on Hand

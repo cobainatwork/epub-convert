@@ -1,7 +1,7 @@
 <Window x:Class="EpubVerticalConverter.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="直排轉換器" Height="900" Width="680" MinHeight="480" MinWidth="600"
+        Title="簡轉繁直排" Height="900" Width="680" MinHeight="480" MinWidth="600"
         WindowStartupLocation="CenterScreen"
         FontFamily="Microsoft JhengHei UI" FontSize="14"
         Foreground="{StaticResource Ink}" Background="{StaticResource Page}"
@@ -23,7 +23,7 @@
 
       <!-- 標題 -->
       <StackPanel Grid.Row="0">
-        <TextBlock Text="直排轉換器" Style="{StaticResource Title}"/>
+        <TextBlock Text="簡轉繁直排" Style="{StaticResource Title}"/>
         <TextBlock Text="EPUB / TXT　→　繁體直排 EPUB / Kindle MOBI" Style="{StaticResource Subtitle}"/>
       </StackPanel>
 

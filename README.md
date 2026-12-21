@@ -1,4 +1,4 @@
-# 直排 EPUB / MOBI 轉換器（epub-convert）
+# 簡轉繁直排（epub-convert）
 
 把 **EPUB 或 TXT**（簡體、繁體都可以）轉成**繁體（台灣正體）直排** EPUB，並可另輸出 Kindle 用的 MOBI。提供 WPF 桌面介面，支援拖曳上傳、宋/黑字型選擇，以及「直排／橫排」切換。
 
