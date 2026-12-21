@@ -40,6 +40,35 @@ public class AppSettingsTests : IDisposable
         Assert.Equal(500, AppSettings.Load(path).ShortChapterThreshold);
     }
 
+    [Fact]
+    public void The_settings_path_can_be_redirected_by_an_environment_variable()
+    {
+        var path = SettingsPath();
+        Environment.SetEnvironmentVariable("EPUBVC_SETTINGS_PATH", path);
+        try
+        {
+            Assert.Equal(path, AppSettings.DefaultPath);    // 先確認，失敗時才不會寫到真正的設定檔
+            Assert.True(new AppSettings(1200).Save(AppSettings.DefaultPath));
+
+            Assert.True(File.Exists(path));
+            Assert.Equal(1200, AppSettings.Load(AppSettings.DefaultPath).ShortChapterThreshold);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("EPUBVC_SETTINGS_PATH", null);
+        }
+    }
+
+    [Fact]
+    public void Without_the_environment_variable_the_settings_live_in_local_app_data()
+    {
+        Assert.Null(Environment.GetEnvironmentVariable("EPUBVC_SETTINGS_PATH"));
+
+        Assert.Equal(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EpubVerticalConverter", "settings.json"),
+            AppSettings.DefaultPath);
+    }
+
     private static readonly MainWindowChoices NonDefaultChoices = new(
         new ConversionOptions
         {

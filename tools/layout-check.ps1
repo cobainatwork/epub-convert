@@ -128,6 +128,9 @@ function Get-Verdict($cutOff, $canScroll, $forcedShort, $logHeight, $logFollowsW
 
 if (-not (Test-Path $Exe)) { "找不到執行檔（先 dotnet build）：$Exe"; exit $ExitAppDidNotStart }
 
+# 關閉視窗時程式會寫設定檔：導到暫存資料夾，不動到使用者真正的 settings.json
+$settingsDir = Join-Path ([System.IO.Path]::GetTempPath()) "epubvc-layout-check-$([guid]::NewGuid())"
+$env:EPUBVC_SETTINGS_PATH = Join-Path $settingsDir 'settings.json'
 $process = Start-Process -FilePath $Exe -PassThru
 try {
     $handle = Wait-MainWindowHandle $process
@@ -168,4 +171,5 @@ finally {
         $null = $process.CloseMainWindow()
         if (-not $process.WaitForExit(5000)) { $process.Kill() }
     }
+    Remove-Item $settingsDir -Recurse -Force -ErrorAction SilentlyContinue
 }
