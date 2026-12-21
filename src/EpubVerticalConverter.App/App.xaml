@@ -10,7 +10,8 @@
     <SolidColorBrush x:Key="Field"       Color="#FBFBFC"/>
     <SolidColorBrush x:Key="Ink"         Color="#1B1C1F"/>
     <SolidColorBrush x:Key="InkSoft"     Color="#565B63"/>
-    <SolidColorBrush x:Key="Muted"       Color="#8A8F98"/>
+    <!-- 在 Page、Surface、Field 三種底色上對比都 ≥ 4.5:1（原本 #8A8F98 只有約 3:1） -->
+    <SolidColorBrush x:Key="Muted"       Color="#6B7079"/>
     <SolidColorBrush x:Key="Hairline"    Color="#E4E6E9"/>
     <SolidColorBrush x:Key="BoxBorder"   Color="#C9CBD0"/>
     <SolidColorBrush x:Key="Accent"      Color="#B5432E"/>
@@ -78,14 +79,16 @@
       <Setter Property="FontFamily" Value="Microsoft JhengHei UI"/>
       <Setter Property="FontSize"   Value="13.5"/>
       <Setter Property="Height"     Value="36"/>
-      <Setter Property="Padding"    Value="16,0"/>
+      <!-- 12：寬 56 的固定寬度按鈕（調整、還原）扣掉內距後仍放得下兩個字 -->
+      <Setter Property="Padding"    Value="12,0"/>
       <Setter Property="Cursor"     Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border x:Name="bd" CornerRadius="8" Background="{StaticResource Surface}"
                     BorderBrush="{StaticResource BoxBorder}" BorderThickness="1">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <!-- 套用樣式設的 Padding，文字才不會貼著邊框 -->
+              <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
