@@ -81,7 +81,7 @@ public class ChapterEditPipelineTests : IDisposable
             Toc(zip));
         // 刪除的第一部標題與內文併入簡介頁（§6.2）
         Assert.Equal(
-            ["簡介:h1", "第一卷 起:h1", "第一章 a:h2", "第二章 b:h2", "第二卷 承:h1", "第一章 c:h2", "第一卷 轉:h1", "第一章 d:h2", "第二卷 合:h1", "第一章 e:h2"],
+            ["簡介:h1", "第一卷 起:h1", "第一章 ａ:h2", "第二章 ｂ:h2", "第二卷 承:h1", "第一章 ｃ:h2", "第一卷 轉:h1", "第一章 ｄ:h2", "第二卷 合:h1", "第一章 ｅ:h2"],
             Headings(zip));
     }
 
@@ -97,8 +97,8 @@ public class ChapterEditPipelineTests : IDisposable
         using var _z = zip;
 
         Assert.Equal(
-            ["簡介:h1", "第一卷 起:h1", "第一章 a:h2", "第二章 b:h2", "第二卷 承:h1", "第一章 c:h2",
-             "第二部 地:h1", "第一卷 轉:h2", "第一章 d:h3", "第二卷 合:h2", "第一章 e:h3"],
+            ["簡介:h1", "第一卷 起:h1", "第一章 ａ:h2", "第二章 ｂ:h2", "第二卷 承:h1", "第一章 ｃ:h2",
+             "第二部 地:h1", "第一卷 轉:h2", "第一章 ｄ:h3", "第二卷 合:h2", "第一章 ｅ:h3"],
             Headings(zip));
     }
 
@@ -113,7 +113,7 @@ public class ChapterEditPipelineTests : IDisposable
         using var _z = zip;
 
         Assert.Equal(["簡介", "第一章 a", "第二章 b", "第二卷 乙", "  第三章 c"], Toc(zip));
-        Assert.Equal(["簡介:h1", "第一章 a:h1", "第二章 b:h1", "第二卷 乙:h1", "第三章 c:h2"], Headings(zip));
+        Assert.Equal(["簡介:h1", "第一章 ａ:h1", "第二章 ｂ:h1", "第二卷 乙:h1", "第三章 ｃ:h2"], Headings(zip));
     }
 
     [Fact]
@@ -131,10 +131,10 @@ public class ChapterEditPipelineTests : IDisposable
         // 目錄經過轉換規則；內文的標題也換成新標題，照常經過轉換規則、標點正規化與縱中橫
         var renamed = Documents(zip).Single(d => d.Descendants(Xhtml + "h2").Any(h => h.Value == "第一章 簡體，說明2024"));
         Assert.Contains(renamed.Descendants(Xhtml + "h2").Single().Descendants(Xhtml + "span"), s => s.Value == "2024");
-        Assert.DoesNotContain(Documents(zip).SelectMany(d => d.Descendants(Xhtml + "p")), p => p.Value == "第一章 a");
+        Assert.DoesNotContain(Documents(zip).SelectMany(d => d.Descendants(Xhtml + "p")), p => p.Value == "第一章 ａ");
         // 刪除的章節併入前一章
-        var third = Documents(zip).Single(d => d.Descendants(Xhtml + "h2").Any(h => h.Value == "第三章 c"));
-        Assert.Equal(["「第三章 c」的內文。", "第四章 d", "「第四章 d」的內文。"], third.Descendants(Xhtml + "p").Select(p => p.Value));
+        var third = Documents(zip).Single(d => d.Descendants(Xhtml + "h2").Any(h => h.Value == "第三章 ｃ"));
+        Assert.Equal(["「第三章 ｃ」的內文。", "第四章 ｄ", "「第四章 ｄ」的內文。"], third.Descendants(Xhtml + "p").Select(p => p.Value));
         Assert.Equal(["偵測到 2 卷、3 章（過短 3 章，可用『預覽章節』查看）", "套用章節編修 3 筆"], log.SkipWhile(l => !l.StartsWith("偵測到")).Take(2));
     }
 

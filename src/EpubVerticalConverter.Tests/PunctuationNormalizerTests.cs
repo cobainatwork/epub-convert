@@ -250,4 +250,39 @@ public class PunctuationNormalizerTests
         Assert.Equal("第1章", Run("第1章", fullWidth: false, quotes: false, upright: false));
         Assert.Equal("第１章１２３４５人", Run("第１章１２３４５人", quotes: false));
     }
+
+    [Theory]
+    [InlineData("A級", "Ａ級")]
+    [InlineData("x光", "ｘ光")]
+    [InlineData("看 CEO 的信", "看 ＣＥＯ 的信")]
+    [InlineData("NBA球員", "ＮＢＡ球員")]
+    public void Makes_single_letters_and_short_capital_abbreviations_upright_next_to_chinese(string text, string expected)
+    {
+        Assert.Equal(expected, Run(text, quotes: false));
+    }
+
+    [Theory]
+    [InlineData("NASA總部")]
+    [InlineData("Mr王")]
+    [InlineData("新的iPhone")]
+    [InlineData("Plan A")]
+    [InlineData("I am")]
+    [InlineData("USA is")]
+    [InlineData("穿T-shirt")]
+    [InlineData("寄E-mail")]
+    [InlineData("用CD-ROM")]
+    [InlineData("學C++")]
+    [InlineData("學C#")]
+    [InlineData("他說don't")]
+    public void Leaves_other_english_sideways(string text)
+    {
+        Assert.Equal(text, Run(text, tcy: false));
+    }
+
+    [Fact]
+    public void Upright_letters_need_the_option_and_are_stable()
+    {
+        Assert.Equal("A級", Run("A級", quotes: false, upright: false));
+        Assert.Equal("Ａ級ＮＢＡ球員", Run("Ａ級ＮＢＡ球員", quotes: false));
+    }
 }

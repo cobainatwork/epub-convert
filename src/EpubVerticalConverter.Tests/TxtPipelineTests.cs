@@ -252,8 +252,8 @@ public class TxtPipelineTests : IDisposable
             return $"{heading.Value}:{heading.Name.LocalName}";
         });
         Assert.Equal(
-            ["楔子:h1", "第一部 天:h1", "第一卷 起:h2", "第一章 a:h3", "第二章 b:h3", "第二卷 空:h2", "第三卷 承:h2", "第三章 c:h3",
-             "第二部 地:h1", "第四卷 轉:h2", "第四章 d:h3", "第五章 e:h3", "第五卷 合:h2", "第六章 f:h3"],
+            ["楔子:h1", "第一部 天:h1", "第一卷 起:h2", "第一章 ａ:h3", "第二章 ｂ:h3", "第二卷 空:h2", "第三卷 承:h2", "第三章 ｃ:h3",
+             "第二部 地:h1", "第四卷 轉:h2", "第四章 ｄ:h3", "第五章 ｅ:h3", "第五卷 合:h2", "第六章 ｆ:h3"],
             headings);
 
         // nav 與 NCX 同樣巢狀
@@ -323,12 +323,12 @@ public class TxtPipelineTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, "共１２３４５人，第１名。")]
-    [InlineData(false, "共12345人，第1名。")]   // 橫排不套用英數字直立
-    public void Upright_digits_appear_in_chapters_only_in_vertical_layout(bool vertical, string expected)
+    [InlineData(true, "共１２３４５人，第１名，Ａ級ＮＢＡ球員。")]
+    [InlineData(false, "共12345人，第1名，A級NBA球員。")]   // 橫排不套用英數字直立
+    public void Upright_alphanumerics_appear_in_chapters_only_in_vertical_layout(bool vertical, string expected)
     {
         var (zip, _) = Convert(new ConversionOptions { OutputEpub = true, OutputMobi = false, Vertical = vertical },
-            "第一章 起\n共12345人，第1名。\n");
+            "第一章 起\n共12345人，第1名，A級NBA球員。\n");
         using var _ = zip;
 
         var opfEntry = zip.Entries.Single(e => e.FullName.EndsWith(".opf")).FullName;

@@ -15,6 +15,7 @@ public sealed class PunctuationNormalizer
 
     // 只比對半形數字；緊鄰任何 ASCII 可見字元（3.14、X5、UTF-8）就不是獨立的數字
     private static readonly Regex UprightDigitRun = new(@"(?<![\x21-\x7E])[0-9]+(?![\x21-\x7E])", RegexOptions.Compiled);
+    private static readonly Regex UprightLetterRun = new(@"(?<![\x21-\x7E])[A-Za-z]+(?![\x21-\x7E])", RegexOptions.Compiled);
 
     private readonly bool _fullWidth, _tcy, _quotes, _upright;
 
@@ -35,7 +36,7 @@ public sealed class PunctuationNormalizer
         foreach (var text in CollectTextNodes(root))
         {
             text.TextContent = TransformText(text.TextContent);
-            if (_upright) text.TextContent = MakeDigitsUpright(text.TextContent);
+            if (_upright) text.TextContent = MakeLettersUpright(MakeDigitsUpright(text.TextContent));
             if (_tcy) DigitWrapper.Wrap(text);
         }
     }
@@ -129,6 +130,19 @@ public sealed class PunctuationNormalizer
     private static bool IsTcyLength(int digits) => digits is >= 2 and <= 4;
 
     private static string ToFullWidthDigits(string digits) => string.Concat(digits.Select(d => (char)(d - '0' + '０')));
+
+    /// <summary>
+    /// 英數字直立（字母部分）：長度 1（大小寫皆可）或 2–3 個全大寫的 ASCII 字母，邊界與中文鄰居條件同數字，逐字轉全形。
+    /// 其他英文維持側躺。只比對半形字母，轉過的全形字母不會再被處理。
+    /// </summary>
+    private static string MakeLettersUpright(string s) => UprightLetterRun.Replace(s, m =>
+        IsUprightLetterRun(m.Value) && HasChineseNeighbor(s, m.Index, m.Index + m.Length) ? ToFullWidthLetters(m.Value) : m.Value);
+
+    private static bool IsUprightLetterRun(string letters) =>
+        letters.Length == 1 || (letters.Length <= 3 && letters.All(char.IsAsciiLetterUpper));
+
+    // 大小寫字母與全形的距離相同（U+FF21 對 A、U+FF41 對 a）
+    private static string ToFullWidthLetters(string letters) => string.Concat(letters.Select(c => (char)(c + ('Ａ' - 'A'))));
 
     /// <summary>往前、往後各找最近一個非半形空格字元，任一側是中文字或全形標點；段落頭尾不算。</summary>
     private static bool HasChineseNeighbor(string s, int start, int end)
