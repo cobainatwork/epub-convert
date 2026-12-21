@@ -214,7 +214,7 @@ public class ChapterLevelAdjustmentTests : IDisposable
         Assert.True(book.Edits.NoChaptersLeft);
         Assert.True(book.Edits.LevelsApplied);
         Assert.False(book.CanAdjustLevels);   // §1.4 沒有章節時不出現層級調整
-        Assert.False(TxtPreview.Load(txt, ChapterIssues.DefaultShortThreshold).CanAdjustLevels);
+        Assert.False(TxtPreviewBrowser.Load(txt, ChapterIssues.DefaultShortThreshold).CanAdjustLevels);
     }
 
     /// <summary>手寫設定檔的層級調整，「卷:1,章:2」。</summary>
@@ -263,12 +263,13 @@ public class ChapterLevelAdjustmentTests : IDisposable
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b"));
         ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
 
-        var preview = TxtPreview.Load(txt, ChapterIssues.DefaultShortThreshold);
+        var preview = TxtPreviewBrowser.Load(txt, ChapterIssues.DefaultShortThreshold);
 
-        Assert.Equal([1, 2, 2], preview.Rows.Select(r => r.Level));
+        Assert.Equal([1, 2, 2], PreviewRows.Of(preview).Select(r => r.Level));
         Assert.Equal(TxtBook.Load(txt).Units, preview.Units);
         Assert.True(preview.CanAdjustLevels);
-        Assert.True(preview.Edits.LevelsApplied);
+        Assert.True(preview.HasLevelAdjustment);
+        Assert.Null(preview.Notice);   // 有層級調整而沒有「對不上」的提示：已採用
     }
 
     [Theory]

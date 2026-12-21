@@ -98,9 +98,8 @@ public class ChapterEditTests : IDisposable
         Assert.Equal(["第一章 起"], Titles(TxtBook.Load(txt)));
     }
 
-    /// <summary>預覽列寫成「縮排＋標題」，上層章節加「*」：看目錄的巢狀。</summary>
-    private static string[] Tree(string txt) =>
-        TxtPreview.Load(txt, shortThreshold: 0).Rows.Select(r => new string(' ', (r.Level - 1) * 2) + r.Title + (r.IsUpper ? "*" : "")).ToArray();
+    /// <summary>目錄寫成「縮排＋標題」，上層章節加「*」：看目錄的巢狀。</summary>
+    private static string[] Tree(string txt) => [.. TocTree.Of(TxtBook.Load(txt).TableOfContents)];
 
     [Fact]
     public void Deleting_an_upper_chapter_moves_its_own_text_to_the_previous_chapter_and_its_chapters_to_the_previous_upper_chapter()
@@ -421,11 +420,12 @@ public class ChapterEditTests : IDisposable
         ChapterEditSession.Open(txt).Delete([Line(2)]);
         File.WriteAllText(txt, Book("第一章 a", "第二章 b", "第三章 c 改過"), new UTF8Encoding(false));
 
-        var preview = TxtPreview.Load(txt, shortThreshold: 0);
+        var preview = TxtPreviewBrowser.Load(txt, shortThreshold: 0);
 
-        Assert.Equal(Titles(TxtBook.Load(txt)), preview.Rows.Select(r => r.Title));
-        Assert.Equal(["第一章 新名", "第二章 b", "第三章 c 改過"], preview.Rows.Select(r => r.Title));
-        Assert.Equal("第三章 c", Assert.Single(preview.Edits.Unmatched).Original);
+        Assert.Equal(Titles(TxtBook.Load(txt)), PreviewRows.Of(preview).Select(r => r.Title));
+        Assert.Equal(["第一章 新名", "第二章 b", "第三章 c 改過"], PreviewRows.Of(preview).Select(r => r.Title));
+        var unmatched = preview.List(PreviewFilter.Edited, "", 0).Items.OfType<EditedRow>().Where(r => r.Unmatched);
+        Assert.Equal("第三章 c", Assert.Single(unmatched).Edit.Original);
     }
 
     [Fact]

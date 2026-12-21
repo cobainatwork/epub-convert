@@ -150,7 +150,7 @@ public partial class MainWindow : Window
     private void OnQueueSelectionChanged(object s, SelectionChangedEventArgs e) => RefreshPreviewButton();
 
     private void RefreshPreviewButton() =>
-        BtnPreview.IsEnabled = TxtPreview.CanOpen(SelectedPaths(), _converting);
+        BtnPreview.IsEnabled = TxtPreviewBrowser.CanOpen(SelectedPaths(), _converting);
 
     private List<string> SelectedPaths() => FileList.SelectedItems.Cast<QueuedFile>().Select(f => f.Path).ToList();
 

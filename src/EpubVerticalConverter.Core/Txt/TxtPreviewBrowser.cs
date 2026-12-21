@@ -1,6 +1,13 @@
 namespace EpubVerticalConverter.Core.Txt;
 
 /// <summary>
+/// 章節預覽清單的一列：章節或段。<see cref="LineNumber"/> 是標題在 TXT 中的行號；
+/// <see cref="Detail"/> 對上層章節是其下最下層章節的數量，其餘是字數（不含標題與空白字元）。
+/// <see cref="Level"/> 是在目錄中的深度（最外層為 1），與電子書的標題元素一致。<see cref="Problem"/> 是問題欄的文字（章節編修規格 §4.4），沒有問題時為空字串。
+/// </summary>
+public sealed record TxtPreviewRow(string Title, int? LineNumber, string Detail, bool IsUpper, int Level, string Problem = "");
+
+/// <summary>
 /// 左側分組導覽的一組（章節編修規格 §4.3）。<see cref="FirstLine"/> 是組內第一個章節或段的行號；
 /// <see cref="Detail"/> 是組內最下層章節數（沒有章節的書為段數），例如「105 章」。
 /// </summary>
@@ -93,13 +100,64 @@ public sealed class TxtPreviewBrowser
         _shortThreshold = shortThreshold;
         _book = book;
         _issues = ChapterIssues.Of(book, shortThreshold);
-        _rows = TxtPreview.Of(book, shortThreshold).Rows.Where(r => r.LineNumber is not null).ToList();
+        _rows = RowsOf(book, _issues);
         _chapterAt = book.Chapters.ToDictionary(c => c.LineNumber);
         Groups = GroupsOf(book);
     }
 
     /// <exception cref="InvalidDataException">與轉換時相同：編碼不支援、沒有文字，或超過上限。</exception>
     public static TxtPreviewBrowser Load(string txtPath, int shortThreshold) => new(ChapterEditSession.Open(txtPath), shortThreshold);
+
+    /// <summary>「預覽章節」按鈕可按：佇列中恰好選取一個 TXT，且沒有轉換進行中。</summary>
+    public static bool CanOpen(IReadOnlyCollection<string> selectedPaths, bool converting) =>
+        !converting && selectedPaths.Count == 1 && TxtBook.IsTxt(selectedPaths.First());
+
+    /// <summary>
+    /// 清單的每一列：照目錄（<see cref="TxtBook.TableOfContents"/>）攤平，在目錄中的深度就是縮排層級，所以與電子書的目錄一致。
+    /// 簡介頁不在清單中，在左側另列（§4.3）。上層章節的章數照目錄的巢狀算（§7），以最下層的單位稱呼。
+    /// </summary>
+    private static List<TxtPreviewRow> RowsOf(TxtBook book, ChapterIssues issues)
+    {
+        var rows = new List<TxtPreviewRow>();
+        var lowestName = TxtBook.LevelName(book.Chapters.Where(c => !c.IsUpper));
+        AddRows(book.TableOfContents, 1);
+        return rows;
+
+        void AddRows(IReadOnlyList<TocEntry> entries, int depth)
+        {
+            foreach (var entry in entries)
+            {
+                if (entry.Chapter is not { } chapter) continue;   // 簡介頁
+                var detail = chapter.IsUpper
+                    ? $"{LowestUnder(entry.Children):N0} {lowestName}"
+                    : CharCountDetail(chapter.Paragraphs);
+                rows.Add(new TxtPreviewRow(chapter.Title, chapter.LineNumber, detail, chapter.IsUpper, depth, ProblemOf(chapter.LineNumber, issues, book.Edits)));
+                AddRows(entry.Children, depth + 1);
+            }
+        }
+    }
+
+    /// <summary>
+    /// §4.4：「過短」「編號重複（與第 N 行相同）」；其他同號者兩個以內全列，超過時列前兩個再加總數「等 K 處」；「已改名」。
+    /// </summary>
+    private static string ProblemOf(int line, ChapterIssues issues, ChapterEditOutcome edits)
+    {
+        var problems = new List<string>();
+        if (issues.TooShort.Contains(line)) problems.Add("過短");
+        if (issues.Duplicates.TryGetValue(line, out var others))
+        {
+            var listed = string.Join("、", others.Take(2).Select(n => n.ToString("N0")));
+            problems.Add(others.Count > 2 ? $"編號重複（與第 {listed} 行等 {others.Count:N0} 處相同）" : $"編號重複（與第 {listed} 行相同）");
+        }
+        if (edits.AppliedAt.TryGetValue(line, out var edit) && edit.Action == ChapterEditAction.Rename) problems.Add("已改名");
+        return string.Join("、", problems);
+    }
+
+    private static int LowestUnder(IReadOnlyList<TocEntry> entries) =>
+        entries.Sum(e => (e.Chapter!.IsUpper ? 0 : 1) + LowestUnder(e.Children));
+
+    private static string CharCountDetail(IEnumerable<string> paragraphs) =>
+        $"{paragraphs.Sum(ChapterSplitter.CharCount):N0} 字";
 
     // 以下編修與還原都立即寫入章節設定檔，再由 TXT 重新計算（§8 不變量），回傳 PreviewEdited。
     // 寫入失敗丟 IOException「無法儲存章節設定檔：<原因>」，編修不生效。
@@ -209,8 +267,8 @@ public sealed class TxtPreviewBrowser
 
     /// <summary>點「簡介」時的內容預覽：簡介頁全文。沒有簡介頁時為 null，左側不列「簡介」。</summary>
     public PreviewContent? Introduction => _book.Introduction.Count == 0 ? null
-        : new PreviewContent(TxtEpubWriter.IntroductionTitle,
-            $"{_book.Introduction.Sum(ChapterSplitter.CharCount):N0} 字", _book.Introduction);
+        : new PreviewContent(TxtBook.IntroductionTitle,
+            CharCountDetail(_book.Introduction), _book.Introduction);
 
     /// <summary>§4.5：標題、行號、字數（上層章節為所含章節數），與內文開頭最多 30 段。</summary>
     public PreviewContent ContentOf(TxtPreviewRow row)

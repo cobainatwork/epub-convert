@@ -291,7 +291,7 @@ public class TxtPipelineTests : IDisposable
     {
         const string text = "這本書的開頭。\n\n第一卷 起源\n\n第一章 开始\n內文\n\n第二捲書記載了遠古的歷史\n\n第二章 承接\n內文\n\n第二卷 發展\n\n第三章 繼續\n內文\n\n第四章 終\n內文\n";
         var dir = _temp.New();
-        var preview = TxtPreview.Load(WriteTxt(dir, text, "書.txt"), 0);
+        var preview = TxtPreviewBrowser.Load(WriteTxt(dir, text, "書.txt"), 0);
         // 不轉換字形、不改標點，目錄標籤才會與 TXT 原文相同
         var (zip, _) = Convert(new ConversionOptions
             { OutputEpub = true, OutputMobi = false, OpenCcConfig = null, FullWidthPunctuation = false, NormalizeQuotes = false }, text, "書.txt");
@@ -301,8 +301,9 @@ public class TxtPipelineTests : IDisposable
         IEnumerable<string> NcxTree(XElement parent) =>
             parent.Elements(Ncx + "navPoint").SelectMany(p => new[] { p.Element(Ncx + "navLabel")!.Element(Ncx + "text")!.Value }
                 .Concat(NcxTree(p).Select(s => "  " + s)));
-        // 預覽列依層級縮排，攤成同樣的樹
-        var previewTree = preview.Rows.Select(r => new string(' ', 2 * (r.Level - 1)) + r.Title).ToList();
+        // 預覽列依層級縮排，攤成同樣的樹；簡介頁在預覽左側另列，接回最前面
+        var previewTree = new[] { preview.Introduction!.Title }
+            .Concat(PreviewRows.Of(preview).Select(r => new string(' ', 2 * (r.Level - 1)) + r.Title)).ToList();
 
         Assert.Equal(NcxTree(ncx.Descendants(Ncx + "navMap").Single()), previewTree);
         Assert.Equal(["簡介", "第一卷 起源", "  第一章 开始", "  第二章 承接", "第二卷 發展", "  第三章 繼續", "  第四章 終"], previewTree);

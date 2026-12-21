@@ -15,6 +15,12 @@ public sealed record TxtChapter(
     ChapterNumber? Number = null);
 
 /// <summary>
+/// 目錄的一項（見 <see cref="TxtBook.TableOfContents"/>）：簡介頁的 <see cref="Chapter"/> 為 null。
+/// <see cref="Children"/> 是掛在它底下的項目，只有上層章節才可能有。
+/// </summary>
+public sealed record TocEntry(string Title, IReadOnlyList<string> Paragraphs, TxtChapter? Chapter, IReadOnlyList<TocEntry> Children);
+
+/// <summary>
 /// 章節的編號（章節編修規格 §5.2）。<see cref="Sequence"/> 是所屬編號序列一段的代號（該段第一個標題的行號），
 /// 同一層在已採用的上層章節後重編時開新的一段；<see cref="Part"/> 是同號上下章的「上」「中」「下」「續」，沒有時為 null。
 /// 三者都相同的章節即編號重複。都在切分時記下，所以改標題、刪除上層章節不影響比對。
@@ -41,6 +47,35 @@ public sealed record TxtBook(
     /// 單位不到 2 個（只有一個單位、只有具名式標題）時沒有可調的組合（§4.2）；沒有章節（含全部刪除後）時不提供（§1.4）。
     /// </summary>
     public bool CanAdjustLevels => !SplitByLength && Units.Count >= 2;
+
+    /// <summary>簡介頁在目錄中的名稱，章節預覽也用這個名稱。</summary>
+    internal const string IntroductionTitle = "簡介";
+
+    /// <summary>
+    /// 目錄：簡介頁（有的話，固定在最外層第一個）與章節依閱讀順序排成的樹；電子書的目錄與章節預覽的清單都照它排。
+    /// 掛法（章節編修規格 §7）：每個章節掛在它之前最近一個層級較高（數字較小）的上層章節之下，前面沒有時放在最外層。
+    /// 在樹中的深度決定標題元素與清單縮排，不一定等於章節的層級（例如第一卷之前的序章在最外層）。
+    /// 每次取用時由簡介頁與章節推得，不存起來：換掉章節的 TXT 書自然得到新的目錄。
+    /// </summary>
+    public IReadOnlyList<TocEntry> TableOfContents
+    {
+        get
+        {
+            var roots = new List<TocEntry>();
+            if (Introduction.Count > 0) roots.Add(new TocEntry(IntroductionTitle, Introduction, Chapter: null, []));
+            var open = new Stack<(int Level, List<TocEntry> Children)>();
+            foreach (var chapter in Chapters)
+            {
+                while (open.Count > 0 && open.Peek().Level >= chapter.Level)
+                    open.Pop();
+                var children = new List<TocEntry>();
+                (open.Count > 0 ? open.Peek().Children : roots).Add(new TocEntry(chapter.Title, chapter.Paragraphs, chapter, children));
+                if (chapter.IsUpper)
+                    open.Push((chapter.Level, children));
+            }
+            return roots;
+        }
+    }
 
     private const long MaxFileBytes = 200L * 1024 * 1024;
     // 每卷、每章、每段一個檔案；EPUB 處理上限是 10,000 個檔案，留空間給目錄、樣式、字型等
