@@ -5,5 +5,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- 程式版號：視窗標題與 exe 的檔案版本都取這裡。發佈新版本前先改成要發佈的版號 -->
+    <Version>1.0.9</Version>
   </PropertyGroup>
 </Project>
