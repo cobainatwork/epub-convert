@@ -122,6 +122,84 @@ public class EpubPackageTests
         Assert.False(File.Exists(Path.Combine(Path.GetTempPath(), escapee)));
     }
 
+    [Theory]
+    [InlineData("../../escape.xhtml")]
+    [InlineData("..\\..\\escape.xhtml")]
+    [InlineData("C:/Windows/win.ini")]
+    [InlineData("C:evil.txt")]
+    [InlineData("\\\\no-such-host.invalid\\share\\x.xhtml")]
+    public void Load_refuses_a_chapter_located_outside_the_book(string chapterHref)
+    {
+        var epub = MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName, chapterHref: chapterHref);
+
+        var refusal = Assert.Throws<InvalidDataException>(() => EpubPackage.Load(epub));
+
+        Assert.StartsWith("非法 EPUB：", refusal.Message);
+        Assert.Contains(chapterHref, refusal.Message);
+    }
+
+    [Theory]
+    [InlineData("""<item id="ncx2" href="../../toc.ncx" media-type="application/x-dtbncx+xml"/>""")]
+    [InlineData("""<item id="nav" href="../../nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>""")]
+    [InlineData("""<item id="cover" href="../../cover.jpg" media-type="image/jpeg"/>""")]
+    public void Load_refuses_any_manifest_item_located_outside_the_book(string manifestItem)
+    {
+        var epub = MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName, extraManifestItems: manifestItem);
+
+        var refusal = Assert.Throws<InvalidDataException>(() => EpubPackage.Load(epub));
+
+        Assert.Contains("指向書外", refusal.Message);
+    }
+
+    [Fact]
+    public void Load_refuses_a_location_too_long_to_be_a_path_as_an_invalid_epub()
+    {
+        // 展開路徑時 .NET 丟出的其他錯誤（這裡是路徑過長）也要算成非法 EPUB
+        var epub = MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName, chapterHref: new string('a', 40_000));
+
+        Assert.Throws<InvalidDataException>(() => EpubPackage.Load(epub));
+    }
+
+    [Fact]
+    public void A_neighbour_folder_sharing_the_work_directory_name_prefix_is_outside_the_book()
+    {
+        // 暫存資料夾名稱是隨機的，只有在寫出書的當下才知道，所以由 Create 組書
+        var refusal = Assert.Throws<InvalidDataException>(() => EpubPackage.Create(workDir =>
+        {
+            var neighbour = $"../../{Path.GetFileName(workDir)}2/ch1.xhtml";
+            var archive = MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName, chapterHref: neighbour);
+            ZipFile.ExtractToDirectory(archive, workDir);
+        }));
+
+        Assert.Contains("指向書外", refusal.Message);
+    }
+
+    [Fact]
+    public void Load_accepts_locations_that_climb_a_level_but_stay_inside_the_book_and_web_resources()
+    {
+        const string items = """
+            <item id="up" href="text/../images/p.png" media-type="image/png"/>
+            <item id="audio" href="https://example.com/a.mp3" media-type="audio/mpeg"/>
+            """;
+        var epub = MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName,
+            extraManifestItems: items, chapterHref: "images/../text/ch1.xhtml");
+
+        using var pkg = EpubPackage.Load(epub);
+
+        Assert.EndsWith(Path.Combine("OEBPS", "text", "ch1.xhtml"), pkg.ContentDocumentPaths.Single());
+    }
+
+    [Fact]
+    public void SetResource_refuses_to_write_outside_the_book()
+    {
+        using var pkg = EpubPackage.Load(MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName));
+        var escapee = $"set-resource-probe-{Guid.NewGuid():N}.css";
+
+        Assert.Throws<InvalidDataException>(() => pkg.SetResource("../../" + escapee, [], "text/css", "probe"));
+
+        Assert.False(File.Exists(Path.Combine(Path.GetTempPath(), escapee)));
+    }
+
     private static string ArchiveWith(Action<ZipArchive> addEntries)
     {
         var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, "hand-built.epub");

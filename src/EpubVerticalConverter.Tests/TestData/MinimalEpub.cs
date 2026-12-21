@@ -8,7 +8,9 @@ namespace EpubVerticalConverter.Tests.TestData;
 public static class MinimalEpub
 {
     /// <param name="extraManifestItems">原樣插入 manifest 結尾的 XML，用來製造重複項目等不合規情形。</param>
-    public static string Create(string dir, string bodyHtml = "<p>简体</p>", string extraManifestItems = "")
+    /// <param name="chapterHref">spine 內文在 manifest 的 href，用來製造指向書外的惡意書。</param>
+    public static string Create(string dir, string bodyHtml = "<p>简体</p>", string extraManifestItems = "",
+        string chapterHref = "text/ch1.xhtml")
     {
         var path = Path.Combine(dir, "sample.epub");
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
@@ -30,7 +32,7 @@ public static class MinimalEpub
                 <dc:title>简体书名</dc:title><dc:creator opf:file-as="简体作者排序">简体作者</dc:creator><dc:language>zh-Hans</dc:language>
               </metadata>
               <manifest>
-                <item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>
+                <item id="c1" href="{{chapterHref}}" media-type="application/xhtml+xml"/>
                 <item id="img1" href="images/p.png" media-type="image/png"/>
                 <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
                 <item id="css1" href="style.css" media-type="text/css"/>{{extraManifestItems}}

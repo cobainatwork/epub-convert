@@ -125,7 +125,7 @@ public sealed class EpubPackage : IDisposable
         foreach (var idref in _opf.Descendants(Opf + "itemref").Select(r => r.Attribute("idref")?.Value))
         {
             if (idref != null && itemsById.TryGetValue(idref, out var item) && item.type == XhtmlMediaType)
-                documents.Add(AbsolutePath(item.href));
+                documents.Add(item.path);
         }
         return documents;
     }
@@ -148,13 +148,14 @@ public sealed class EpubPackage : IDisposable
         return distinct;
     }
 
-    private static Dictionary<string, (string href, string type)> ManifestItemsById(List<XElement> manifestItems)
+    /// <summary>id 對應完整路徑的表。manifest 每一筆都在這裡檢查位置，不只 spine 用到的：轉 MOBI 時 kindlegen 也會讀其他項目。</summary>
+    private Dictionary<string, (string path, string type)> ManifestItemsById(List<XElement> manifestItems)
     {
-        var itemsById = new Dictionary<string, (string href, string type)>();
+        var itemsById = new Dictionary<string, (string path, string type)>();
         foreach (var manifestItem in manifestItems)
         {
             var id = RequiredAttribute(manifestItem, "id");
-            var entry = (href: RequiredAttribute(manifestItem, "href"), type: manifestItem.Attribute("media-type")?.Value ?? "");
+            var entry = (path: AbsolutePath(RequiredAttribute(manifestItem, "href")), type: manifestItem.Attribute("media-type")?.Value ?? "");
             if (!itemsById.TryAdd(id, entry))
                 throw new InvalidDataException($"非法 EPUB：manifest 的 id「{id}」重複且指向不同檔案。");
         }
@@ -179,8 +180,32 @@ public sealed class EpubPackage : IDisposable
         _opf.Descendants(Opf + localName).FirstOrDefault()
         ?? throw new InvalidDataException($"非法 EPUB：OPF 缺少 {localName}。");
 
-    private string AbsolutePath(string href) =>
-        Path.GetFullPath(Path.Combine(_opfDir, href.Replace('/', Path.DirectorySeparatorChar)));
+    private string AbsolutePath(string href) => PathInsideBook(_workDir, _opfDir, href);
+
+    /// <summary>
+    /// 把相對於 <paramref name="baseDir"/> 的 <paramref name="location"/> 展開成完整路徑；落在 <paramref name="workDir"/> 外就拒絕。
+    /// 只做字串運算，不碰磁碟，所以網路路徑不會引發連線。日後若要解碼 href 的 URL 編碼，必須解碼後再檢查。
+    /// </summary>
+    /// <exception cref="InvalidDataException">位置不在書內，或無法展開成路徑。</exception>
+    private static string PathInsideBook(string workDir, string baseDir, string location)
+    {
+        var outside = $"非法 EPUB：「{location}」指向書外的位置。";
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(Path.Combine(baseDir, location.Replace('/', Path.DirectorySeparatorChar)));
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException)
+        {
+            throw new InvalidDataException(outside, e);
+        }
+
+        // 結尾補一個分隔符號，名稱開頭相同的鄰近資料夾才不會被當成書內；暫存資料夾本身也因此不算書內
+        var root = Path.GetFullPath(workDir).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+        return fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase)
+            ? fullPath
+            : throw new InvalidDataException(outside);
+    }
 
     /// <summary>從內文檔 <paramref name="documentPath"/> 指向「OPF 同層資源 <paramref name="resourceFileName"/>」的相對 href。</summary>
     public string HrefFrom(string documentPath, string resourceFileName) =>
@@ -212,7 +237,7 @@ public sealed class EpubPackage : IDisposable
 
     private void WriteBesideOpf(string fileName, byte[] data)
     {
-        var destination = Path.Combine(_opfDir, fileName);
+        var destination = AbsolutePath(fileName);   // 呼叫端目前只傳固定檔名，檢查是防日後誤用
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         File.WriteAllBytes(destination, data);
     }

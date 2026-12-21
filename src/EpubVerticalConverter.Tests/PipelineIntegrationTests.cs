@@ -35,6 +35,36 @@ public class PipelineIntegrationTests
     }
 
     [Fact]
+    public void Book_whose_chapter_points_outside_itself_fails_and_leaves_that_file_untouched()
+    {
+        // 誘餌檔與書的暫存資料夾同在系統暫存區；惡意書的內文位置往上跳兩層指到它
+        const string decoyContent = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>d</title></head><body><p>简体</p></body></html>
+            """;
+        var decoy = Path.Combine(Path.GetTempPath(), $"decoy-{Guid.NewGuid():N}.xhtml");
+        File.WriteAllText(decoy, decoyContent);
+        var writtenAt = File.GetLastWriteTimeUtc(decoy);
+        try
+        {
+            var dir = Directory.CreateTempSubdirectory().FullName;
+            var malicious = MinimalEpub.Create(dir, chapterHref: "../../" + Path.GetFileName(decoy));
+
+            var failure = Record.Exception(() => new ConversionPipeline(TestEnv.Tools())
+                .Run(malicious, Path.Combine(dir, "out.epub"), EpubOnly, new Progress<string>(_ => { })));
+
+            Assert.Equal(decoyContent, File.ReadAllText(decoy));
+            Assert.Equal(writtenAt, File.GetLastWriteTimeUtc(decoy));
+            Assert.IsType<InvalidDataException>(failure);
+            Assert.Contains("指向書外", failure.Message);
+        }
+        finally
+        {
+            File.Delete(decoy);
+        }
+    }
+
+    [Fact]
     public void Reconverting_a_converted_book_changes_nothing_further()
     {
         var first = Convert("<p>他说“简体软件”2024年。</p>", EpubOnly);
