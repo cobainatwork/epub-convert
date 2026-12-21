@@ -56,6 +56,8 @@ public partial class MainWindow : Window
     {
         var tools = Tools();
         if (new MobiExporter(tools.KindleGenExePath, tools.KindleGenSha256).UnavailableReason() is not { } reason) return;
+        // 上次只勾 MOBI 時改勾 EPUB，和轉換時「改為輸出 EPUB」一致，不讓兩個都沒勾
+        if (ChkMobi.IsChecked == true) ChkEpub.IsChecked = true;
         ChkMobi.IsChecked = false;
         ChkMobi.IsEnabled = false;
         MobiUnavailable.Text = File.Exists(tools.KindleGenExePath)
