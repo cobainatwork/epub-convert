@@ -31,6 +31,23 @@ public class PunctuationNormalizerTests
         Assert.Equal("<span class=\"tcy\">2024</span>年", Run("2024年", fullWidth: false, quotes: false));
     }
 
+    [Theory]
+    [InlineData("12:30")]
+    [InlineData("iPhone15")]
+    [InlineData("X15")]
+    [InlineData("UTF-16")]
+    public void Does_not_wrap_digits_next_to_ascii_visible_characters(string text)
+    {
+        Assert.Equal(text, Run(text, fullWidth: false, quotes: false));
+    }
+
+    [Fact]
+    public void Wraps_digits_next_to_spaces_or_fullwidth_brackets()
+    {
+        Assert.Equal("第 <span class=\"tcy\">12</span> 章", Run("第 12 章", fullWidth: false, quotes: false));
+        Assert.Equal("（<span class=\"tcy\">2024</span>）", Run("（2024）", fullWidth: false, quotes: false));
+    }
+
     [Fact]
     public void Does_not_wrap_digits_that_are_already_wrapped()
     {
