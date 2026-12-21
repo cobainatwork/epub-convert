@@ -50,8 +50,7 @@ public class PipelineIntegrationTests
             var dir = Directory.CreateTempSubdirectory().FullName;
             var malicious = MinimalEpub.Create(dir, chapterHref: "../../" + Path.GetFileName(decoy));
 
-            var failure = Record.Exception(() => new ConversionPipeline(TestEnv.Tools())
-                .Run(malicious, Path.Combine(dir, "out.epub"), EpubOnly, new Progress<string>(_ => { })));
+            var failure = Record.Exception(() => RunEpubOnly(malicious, Path.Combine(dir, "out.epub")));
 
             Assert.Equal(decoyContent, File.ReadAllText(decoy));
             Assert.Equal(writtenAt, File.GetLastWriteTimeUtc(decoy));
@@ -75,8 +74,7 @@ public class PipelineIntegrationTests
         var dir = Directory.CreateTempSubdirectory().FullName;
         var malicious = MinimalEpub.Create(dir, rootfile: $"../{Path.GetFileName(outside)}/OEBPS/content.opf");
 
-        var failure = Record.Exception(() => new ConversionPipeline(TestEnv.Tools())
-            .Run(malicious, Path.Combine(dir, "out.epub"), EpubOnly, new Progress<string>(_ => { })));
+        var failure = Record.Exception(() => RunEpubOnly(malicious, Path.Combine(dir, "out.epub")));
 
         Assert.False(File.Exists(Path.Combine(outside, "OEBPS", "vertical.css")));
         Assert.False(File.Exists(Path.Combine(outside, "OEBPS", "embedded.ttf")));
@@ -137,9 +135,12 @@ public class PipelineIntegrationTests
     private static string ConvertAgain(string epub, string outputName)
     {
         var outEpub = Path.Combine(Path.GetDirectoryName(epub)!, outputName);
-        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub, EpubOnly, new Progress<string>(_ => { }));
+        RunEpubOnly(epub, outEpub);
         return outEpub;
     }
+
+    private static void RunEpubOnly(string sourceEpub, string outEpub) =>
+        new ConversionPipeline(TestEnv.Tools()).Run(sourceEpub, outEpub, EpubOnly, new Progress<string>(_ => { }));
 
     private static int CountOf(string text, string fragment) =>
         (text.Length - text.Replace(fragment, "").Length) / fragment.Length;

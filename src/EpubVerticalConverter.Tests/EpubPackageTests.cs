@@ -152,6 +152,20 @@ public class EpubPackageTests
     }
 
     [Theory]
+    [InlineData("../")]
+    [InlineData("..\\")]
+    public void Load_refuses_a_manifest_item_located_at_the_work_directory_itself(string href)
+    {
+        // OPF 在 OEBPS/，往上一層剛好是暫存資料夾本身；展開後結尾帶分隔符號
+        var item = $"""<item id="root" href="{href}" media-type="image/png"/>""";
+        var epub = MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName, extraManifestItems: item);
+
+        var refusal = Assert.Throws<InvalidDataException>(() => EpubPackage.Load(epub));
+
+        Assert.Contains("指向書外", refusal.Message);
+    }
+
+    [Theory]
     [InlineData("../no-such-folder/content.opf")]
     [InlineData("\\\\no-such-host.invalid\\share\\content.opf")]   // 先查檔案的話會對外連線，且回報「找不到 OPF」
     [InlineData("C:/Windows/content.opf")]
@@ -171,7 +185,23 @@ public class EpubPackageTests
         // 展開路徑時 .NET 丟出的其他錯誤（這裡是路徑過長）也要算成非法 EPUB
         var epub = MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName, chapterHref: new string('a', 40_000));
 
-        Assert.Throws<InvalidDataException>(() => EpubPackage.Load(epub));
+        var refusal = Assert.Throws<InvalidDataException>(() => EpubPackage.Load(epub));
+
+        Assert.StartsWith("非法 EPUB：", refusal.Message);
+    }
+
+    [Fact]
+    public void A_location_naming_the_work_directory_in_different_case_is_inside_the_book()
+    {
+        // Windows 路徑不分大小寫：繞出去再以大寫名稱走回暫存資料夾，仍是書內
+        using var pkg = EpubPackage.Create(workDir =>
+        {
+            var sameFolderUpperCase = $"../../{Path.GetFileName(workDir).ToUpperInvariant()}/OEBPS/text/ch1.xhtml";
+            var archive = MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName, chapterHref: sameFolderUpperCase);
+            ZipFile.ExtractToDirectory(archive, workDir);
+        });
+
+        Assert.EndsWith(Path.Combine("OEBPS", "text", "ch1.xhtml"), pkg.ContentDocumentPaths.Single());
     }
 
     [Fact]

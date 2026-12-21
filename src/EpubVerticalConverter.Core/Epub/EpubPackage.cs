@@ -156,7 +156,7 @@ public sealed class EpubPackage : IDisposable
         foreach (var manifestItem in manifestItems)
         {
             var id = RequiredAttribute(manifestItem, "id");
-            var entry = (path: AbsolutePath(RequiredAttribute(manifestItem, "href")), type: manifestItem.Attribute("media-type")?.Value ?? "");
+            var entry = (path: PathInBookFromOpf(RequiredAttribute(manifestItem, "href")), type: manifestItem.Attribute("media-type")?.Value ?? "");
             if (!itemsById.TryAdd(id, entry))
                 throw new InvalidDataException($"非法 EPUB：manifest 的 id「{id}」重複且指向不同檔案。");
         }
@@ -171,7 +171,7 @@ public sealed class EpubPackage : IDisposable
             .Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("nav");
 
     private string? PathOf(XElement? manifestItem) =>
-        manifestItem == null ? null : AbsolutePath(RequiredAttribute(manifestItem, "href"));
+        manifestItem == null ? null : PathInBookFromOpf(RequiredAttribute(manifestItem, "href"));
 
     private static string RequiredAttribute(XElement manifestItem, string name) =>
         manifestItem.Attribute(name)?.Value
@@ -181,7 +181,7 @@ public sealed class EpubPackage : IDisposable
         _opf.Descendants(Opf + localName).FirstOrDefault()
         ?? throw new InvalidDataException($"非法 EPUB：OPF 缺少 {localName}。");
 
-    private string AbsolutePath(string href) => PathInsideBook(_workDir, _opfDir, href);
+    private string PathInBookFromOpf(string href) => PathInsideBook(_workDir, _opfDir, href);
 
     /// <summary>
     /// 把相對於 <paramref name="baseDir"/> 的 <paramref name="location"/> 展開成完整路徑；落在 <paramref name="workDir"/> 外就拒絕。
@@ -201,9 +201,10 @@ public sealed class EpubPackage : IDisposable
             throw new InvalidDataException(outside, e);
         }
 
-        // 結尾補一個分隔符號，名稱開頭相同的鄰近資料夾才不會被當成書內；暫存資料夾本身也因此不算書內
+        // 結尾補一個分隔符號，名稱開頭相同的鄰近資料夾才不會被當成書內；
+        // 展開結果也先去掉結尾分隔符號，「../」這類剛好等於暫存資料夾本身的位置才不會通過
         var root = Path.GetFullPath(workDir).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
-        return fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase)
+        return fullPath.TrimEnd('\\', '/').StartsWith(root, StringComparison.OrdinalIgnoreCase)
             ? fullPath
             : throw new InvalidDataException(outside);
     }
@@ -238,7 +239,7 @@ public sealed class EpubPackage : IDisposable
 
     private void WriteBesideOpf(string fileName, byte[] data)
     {
-        var destination = AbsolutePath(fileName);   // 呼叫端目前只傳固定檔名，檢查是防日後誤用
+        var destination = PathInBookFromOpf(fileName);   // 呼叫端目前只傳固定檔名，檢查是防日後誤用
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         File.WriteAllBytes(destination, data);
     }
