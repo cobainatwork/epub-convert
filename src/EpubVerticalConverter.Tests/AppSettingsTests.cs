@@ -40,6 +40,82 @@ public class AppSettingsTests : IDisposable
         Assert.Equal(500, AppSettings.Load(path).ShortChapterThreshold);
     }
 
+    private static readonly MainWindowChoices NonDefaultChoices = new(
+        new ConversionOptions
+        {
+            OutputEpub = false, OutputMobi = true, Vertical = false, Font = FontChoice.Sans,
+            OpenCcConfig = null, FullWidthPunctuation = false, TcyDigits = false, NormalizeQuotes = false,
+        },
+        OutputDir: @"D:\書\輸出");
+
+    [Fact]
+    public void The_last_choices_are_kept_for_next_time_together_with_the_threshold()
+    {
+        var path = SettingsPath();
+
+        Assert.True(new AppSettings(1200, NonDefaultChoices).Save(path));
+
+        var loaded = AppSettings.Load(path);
+        Assert.Equal(1200, loaded.ShortChapterThreshold);
+        Assert.Equal(NonDefaultChoices, loaded.Choices);
+    }
+
+    [Theory]
+    [InlineData("s2tw.json")]
+    [InlineData("s2twp_jieba.json")]
+    public void A_conversion_rule_is_restored(string rule)
+    {
+        var path = SettingsPath();
+        var choices = NonDefaultChoices with { Options = NonDefaultChoices.Options with { OpenCcConfig = rule }, OutputDir = null };
+
+        new AppSettings(Choices: choices).Save(path);
+
+        Assert.Equal(choices, AppSettings.Load(path).Choices);
+    }
+
+    [Fact]
+    public void A_settings_file_from_before_has_no_choices()
+    {
+        var path = SettingsPath();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, """{"shortChapterThreshold": 800}""");
+
+        var loaded = AppSettings.Load(path);
+
+        Assert.Equal(800, loaded.ShortChapterThreshold);
+        Assert.Null(loaded.Choices);
+    }
+
+    [Theory]
+    [InlineData("""{"rule": "unknown.json"}""")]          // 規則已不存在
+    [InlineData("""{"font": "Comic"}""")]
+    [InlineData("""{"outputMobi": "yes"}""")]
+    [InlineData("""{"rule": 3}""")]
+    public void Broken_choices_are_dropped_but_the_threshold_is_kept(string brokenField)
+    {
+        var path = SettingsPath();
+        new AppSettings(700, NonDefaultChoices with { Options = NonDefaultChoices.Options with { OpenCcConfig = "s2tw.json" } }).Save(path);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        foreach (var (key, value) in System.Text.Json.Nodes.JsonNode.Parse(brokenField)!.AsObject())
+            json["choices"]![key] = value?.DeepClone();
+        File.WriteAllText(path, json.ToJsonString());
+
+        var loaded = AppSettings.Load(path);
+
+        Assert.Equal(700, loaded.ShortChapterThreshold);
+        Assert.Null(loaded.Choices);
+    }
+
+    [Fact]
+    public void Missing_fields_drop_the_choices()
+    {
+        var path = SettingsPath();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, """{"shortChapterThreshold": 600, "choices": {"outputEpub": true}}""");
+
+        Assert.Null(AppSettings.Load(path).Choices);
+    }
+
     [Theory]
     [InlineData("0", 0)]
     [InlineData("100000", 100000)]

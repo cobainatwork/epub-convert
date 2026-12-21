@@ -360,7 +360,7 @@ public partial class ChapterPreviewWindow : Window
     {
         if (_threshold == _savedThreshold) return;
         // 寫不進去時設定不保存，但不影響預覽與轉換（主視窗下次讀到的仍是舊值）
-        if (new AppSettings(_threshold).Save(AppSettings.DefaultPath))
+        if ((AppSettings.Load(AppSettings.DefaultPath) with { ShortChapterThreshold = _threshold }).Save(AppSettings.DefaultPath))
             _savedThreshold = _threshold;
     }
 }

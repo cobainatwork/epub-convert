@@ -21,8 +21,37 @@ public partial class MainWindow : Window
         InitializeComponent();
         CmbRule.ItemsSource = ConversionRule.All;
         CmbRule.SelectedItem = ConversionRule.Default;
+        if (AppSettings.Load(AppSettings.DefaultPath).Choices is { } last) Restore(last);
+        Closing += (_, _) => SaveChoices();
         // 螢幕工作區比預設視窗矮時（小筆電、高顯示縮放）不要開得比螢幕高，否則下緣會落在螢幕外
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+    }
+
+    /// <summary>還原上次的選項。上次的輸出目錄已不存在時改回「與來源同目錄」。</summary>
+    private void Restore(MainWindowChoices last)
+    {
+        var o = last.Options;
+        ChkEpub.IsChecked = o.OutputEpub;
+        ChkMobi.IsChecked = o.OutputMobi;
+        CmbRule.SelectedItem = ConversionRule.All.First(r => r.OpenCcConfig == o.OpenCcConfig);
+        RbSerif.IsChecked = o.Font == FontChoice.Serif;
+        RbSans.IsChecked = o.Font == FontChoice.Sans;
+        ChkVertical.IsChecked = o.Vertical;
+        ChkFullWidth.IsChecked = o.FullWidthPunctuation;
+        ChkTcy.IsChecked = o.TcyDigits;
+        ChkQuotes.IsChecked = o.NormalizeQuotes;
+        if (Directory.Exists(last.OutputDir)) SetOutputDir(last.OutputDir);
+    }
+
+    /// <summary>記下目前的選項，下次開啟時還原。寫不進去就算了，不打擾使用者。</summary>
+    private void SaveChoices() =>
+        (AppSettings.Load(AppSettings.DefaultPath) with { Choices = new MainWindowChoices(ReadOptions(), _outputDirOverride) })
+            .Save(AppSettings.DefaultPath);
+
+    private void SetOutputDir(string? dir)
+    {
+        _outputDirOverride = dir;
+        OutputDirLabel.Text = dir ?? "與來源同目錄";
     }
 
     private static string Base => AppContext.BaseDirectory;
@@ -70,18 +99,10 @@ public partial class MainWindow : Window
     private void OnPickOutputDir(object s, RoutedEventArgs e)
     {
         var dlg = new OpenFolderDialog();
-        if (dlg.ShowDialog() == true)
-        {
-            _outputDirOverride = dlg.FolderName;
-            OutputDirLabel.Text = dlg.FolderName;
-        }
+        if (dlg.ShowDialog() == true) SetOutputDir(dlg.FolderName);
     }
 
-    private void OnResetOutputDir(object s, RoutedEventArgs e)
-    {
-        _outputDirOverride = null;
-        OutputDirLabel.Text = "與來源同目錄";
-    }
+    private void OnResetOutputDir(object s, RoutedEventArgs e) => SetOutputDir(null);
 
     // 累加進佇列（去重，保留既有），符合「佇列」語意
     private void AddInputs(IEnumerable<string> paths)
@@ -143,6 +164,7 @@ public partial class MainWindow : Window
         {
             MessageBox.Show("請至少選一種輸出格式（EPUB 或 MOBI）。"); return;
         }
+        SaveChoices();   // 轉換中途關掉或當掉也留得住這次的選項
         SetConverting(true);
         BtnOpenFolder.IsEnabled = false;   // 這一輪有產出才重新啟用，避免開到上一輪的資料夾
         Log.Clear();

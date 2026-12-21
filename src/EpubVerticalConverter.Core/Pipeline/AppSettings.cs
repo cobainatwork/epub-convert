@@ -1,16 +1,21 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using EpubVerticalConverter.Core.Txt;
 
 namespace EpubVerticalConverter.Core.Pipeline;
 
 /// <summary>
 /// 全程式共用、下次開啟仍保留的設定（章節編修規格 §4.2、§8）。路徑由呼叫端給，正式路徑見 <see cref="DefaultPath"/>。
+/// 各項設定分開讀：一項壞掉只讓那一項回到預設，不連累其他項。
 /// </summary>
-public sealed record AppSettings(int ShortChapterThreshold = ChapterIssues.DefaultShortThreshold)
+public sealed record AppSettings(
+    int ShortChapterThreshold = ChapterIssues.DefaultShortThreshold,
+    MainWindowChoices? Choices = null)
 {
     public const int MaxShortChapterThreshold = 100_000;
     private const string ThresholdKey = "shortChapterThreshold";
+    private const string ChoicesKey = "choices";
 
     /// <summary>%LocalAppData%\EpubVerticalConverter\settings.json。</summary>
     public static string DefaultPath => Path.Combine(
@@ -22,24 +27,31 @@ public sealed record AppSettings(int ShortChapterThreshold = ChapterIssues.Defau
         try
         {
             using var json = JsonDocument.Parse(File.ReadAllText(path));
-            if (json.RootElement.TryGetProperty(ThresholdKey, out var value) && value.ValueKind == JsonValueKind.Number
-                && value.TryGetInt32(out var threshold) && IsValidThreshold(threshold))
-                return new AppSettings(threshold);
+            var root = json.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return new AppSettings();
+
+            var threshold = root.TryGetProperty(ThresholdKey, out var value) && value.ValueKind == JsonValueKind.Number
+                            && value.TryGetInt32(out var t) && IsValidThreshold(t)
+                ? t : ChapterIssues.DefaultShortThreshold;
+            var choices = root.TryGetProperty(ChoicesKey, out var c) ? MainWindowChoices.Read(c) : null;
+            return new AppSettings(threshold, choices);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
             // 檔案不存在、無法讀取或不是 JSON：與內容不合法一樣，用預設值
+            return new AppSettings();
         }
-        return new AppSettings();
     }
 
     /// <summary>寫入設定，資料夾不存在時建立。寫不進去時回傳 false（設定沒保存，但不影響轉換）。</summary>
     public bool Save(string path)
     {
+        var json = new JsonObject { [ThresholdKey] = ShortChapterThreshold };
+        if (Choices is not null) json[ChoicesKey] = Choices.ToJson();
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(new Dictionary<string, int> { [ThresholdKey] = ShortChapterThreshold }));
+            File.WriteAllText(path, json.ToJsonString());
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -53,4 +65,56 @@ public sealed record AppSettings(int ShortChapterThreshold = ChapterIssues.Defau
         int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out threshold) && IsValidThreshold(threshold);
 
     private static bool IsValidThreshold(int threshold) => threshold is >= 0 and <= MaxShortChapterThreshold;
+}
+
+/// <summary>
+/// 主視窗上次的選項，下次開啟時還原。<see cref="ConversionOptions.ShortChapterThreshold"/> 不在這裡存（它是 <see cref="AppSettings"/> 自己的一項）。
+/// <paramref name="OutputDir"/> 為 null 表示「與來源同目錄」。
+/// </summary>
+public sealed record MainWindowChoices(ConversionOptions Options, string? OutputDir)
+{
+    private const string NoConversion = "none";
+
+    internal JsonObject ToJson() => new()
+    {
+        ["outputEpub"] = Options.OutputEpub,
+        ["outputMobi"] = Options.OutputMobi,
+        ["vertical"] = Options.Vertical,
+        ["font"] = Options.Font.ToString(),
+        ["rule"] = Options.OpenCcConfig ?? NoConversion,
+        ["fullWidthPunctuation"] = Options.FullWidthPunctuation,
+        ["tcyDigits"] = Options.TcyDigits,
+        ["normalizeQuotes"] = Options.NormalizeQuotes,
+        ["outputDir"] = OutputDir,
+    };
+
+    /// <summary>任何一欄缺少或不合法（例如規則已不存在）就整組不用，回傳 null，畫面維持預設。</summary>
+    internal static MainWindowChoices? Read(JsonElement json)
+    {
+        if (json.ValueKind != JsonValueKind.Object) return null;
+
+        bool? Flag(string key) =>
+            json.TryGetProperty(key, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : null;
+        string? Text(string key) =>
+            json.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+        var rule = Text("rule") switch
+        {
+            NoConversion => ConversionRule.NoConversion,
+            var config => ConversionRule.All.FirstOrDefault(r => r.OpenCcConfig is not null && r.OpenCcConfig == config),
+        };
+        FontChoice? font = Enum.TryParse<FontChoice>(Text("font"), out var f) && Enum.IsDefined(f) ? f : null;
+
+        if (Flag("outputEpub") is not { } epub || Flag("outputMobi") is not { } mobi || Flag("vertical") is not { } vertical
+            || Flag("fullWidthPunctuation") is not { } fullWidth || Flag("tcyDigits") is not { } tcy
+            || Flag("normalizeQuotes") is not { } quotes || font is not { } chosenFont || rule is null)
+            return null;
+
+        var options = new ConversionOptions
+        {
+            OutputEpub = epub, OutputMobi = mobi, Vertical = vertical, Font = chosenFont, OpenCcConfig = rule.OpenCcConfig,
+            FullWidthPunctuation = fullWidth, TcyDigits = tcy, NormalizeQuotes = quotes,
+        };
+        return new MainWindowChoices(options, Text("outputDir"));
+    }
 }
