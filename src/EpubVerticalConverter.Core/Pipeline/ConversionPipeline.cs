@@ -33,7 +33,7 @@ public sealed class ConversionPipeline
 
         using var pkg = OpenSource(input, opts.ShortChapterThreshold, progress);
 
-        var conv = OpenConverter(_tools.OpenCcDataDir, opts.OpenCcConfig);
+        var conv = OpenConverter(_tools.OpenCcDataDir, EffectiveOpenCcConfig(pkg, opts.OpenCcConfig, progress));
         using var _ = conv as IDisposable;
         var textConv = new TextConverter(conv);
         var punct = new PunctuationNormalizer(
@@ -106,6 +106,18 @@ public sealed class ConversionPipeline
         {
             if (!keepEpub) File.Delete(epub);
         }
+    }
+
+    /// <summary>
+    /// 這本書實際要用的設定檔名：原文判斷為繁體時改為不轉換（null），整本書（內文、目錄、metadata、CSS）都套用。
+    /// 使用者選了不轉換就不判斷。判斷在開啟轉換器之前，繁體書不必載入選用規則的字表（例如 jieba 詞庫）。
+    /// </summary>
+    private string? EffectiveOpenCcConfig(EpubPackage pkg, string? selectedConfig, IProgress<string> progress)
+    {
+        if (selectedConfig is null || !TraditionalSourceDetector.IsTraditional(pkg.ContentDocumentPaths, _tools.OpenCcDataDir))
+            return selectedConfig;
+        progress.Report("  原文判斷為繁體，不做簡轉繁（標點與直排照常）。");
+        return null;
     }
 
     /// <summary>以 opencc-data 目錄 + 選定設定檔名開啟 OpenCC；設定檔名為 null（不轉換規則）時文字原樣輸出。回傳值若可 Dispose，呼叫端用畢須 Dispose。</summary>
