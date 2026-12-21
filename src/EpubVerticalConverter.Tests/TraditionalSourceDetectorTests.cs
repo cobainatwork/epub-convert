@@ -1,6 +1,7 @@
 using EpubVerticalConverter.Core.Convert;
 using EpubVerticalConverter.Tests.TestData;
 using Xunit;
+using static EpubVerticalConverter.Tests.TestData.ChineseSamples;
 
 /// <summary>
 /// 自動判斷原文簡繁的取樣（規格 2026-12-21-auto-detect-traditional-design「取樣」一節）：
@@ -10,11 +11,6 @@ public class TraditionalSourceDetectorTests : IDisposable
 {
     private readonly TempDirs _temp = new();
     public void Dispose() => _temp.Dispose();
-
-    private const string TraditionalSentence = "機械系的學生說，皇后與鄰里之間的事，我們不應該干涉。這個問題還需要經過討論，才能決定該怎麼處理。";
-    private const string SimplifiedSentence = "机械学院的学生说，这件事我们不应该干涉。这个问题还需要经过讨论，才能决定该怎么处理。";
-
-    private static string Repeat(string sentence, int times) => string.Concat(Enumerable.Repeat(sentence, times));
 
     /// <summary>把每段文字寫成一個內文檔，依序回傳路徑（書脊順序）。</summary>
     private List<string> Docs(params string[] bodies)

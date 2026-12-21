@@ -3,6 +3,7 @@ using System.Text;
 using EpubVerticalConverter.Core.Pipeline;
 using EpubVerticalConverter.Tests.TestData;
 using Xunit;
+using static EpubVerticalConverter.Tests.TestData.ChineseSamples;
 using static EpubVerticalConverter.Tests.TestData.MinimalEpub;
 
 /// <summary>
@@ -16,31 +17,40 @@ public class AutoDetectTraditionalTests : IDisposable
 
     private const string DetectedLine = "  原文判斷為繁體，不做簡轉繁（標點與直排照常）。";
 
-    // 每句繁體專用字 22 次、簡體專用字（后、里、干）3 次；三句合計 75 次，繁體佔八成以上
-    private const string TraditionalSentence = "機械系的學生說，皇后與鄰里之間的事，我們不應該干涉。這個問題還需要經過討論，才能決定該怎麼處理。";
     private const string TraditionalBody =
         "<p>" + TraditionalSentence + "</p><p>" + TraditionalSentence + "</p><p>" + TraditionalSentence + "</p>";
     private const string TraditionalTxt =
         "第一章 開始\n" + TraditionalSentence + "\n" + TraditionalSentence + "\n" + TraditionalSentence + "\n";
 
-    // 簡體專用字每句約 22 次，三句超過 50 次
-    private const string SimplifiedSentence = "机械学院的学生说，这件事我们不应该干涉。这个问题还需要经过讨论，才能决定该怎么处理。";
     private const string SimplifiedBody =
         "<p>" + SimplifiedSentence + "</p><p>" + SimplifiedSentence + "</p><p>" + SimplifiedSentence + "</p>";
-    private const string SimplifiedConverted = "機械學院的學生說，這件事我們不應該干涉。這個問題還需要經過討論，才能決定該怎麼處理。";
     private const string SimplifiedTxt =
         "第一章 开始\n" + SimplifiedSentence + "\n" + SimplifiedSentence + "\n" + SimplifiedSentence + "\n";
 
     private static readonly ConversionOptions EpubOnly = new() { OutputEpub = true, OutputMobi = false };
 
-    private (string html, List<string> log) ConvertEpub(string bodyHtml, ConversionOptions opts)
+    private (string html, List<string> log) ConvertEpub(string bodyHtml, ConversionOptions opts) =>
+        ConvertEpubFile(Create(_temp.New(), bodyHtml), opts);
+
+    private (string html, List<string> log) ConvertEpubFile(string epub, ConversionOptions opts)
     {
-        var dir = _temp.New();
-        var outEpub = Path.Combine(dir, "out.epub");
+        var outEpub = Path.Combine(_temp.New(), "out.epub");
         var log = new List<string>();
-        new ConversionPipeline(TestEnv.Tools()).Run(Create(dir, bodyHtml), outEpub, opts, new SyncProgress(log.Add));
+        new ConversionPipeline(TestEnv.Tools()).Run(epub, outEpub, opts, new SyncProgress(log.Add));
         using var zip = ZipFile.OpenRead(outEpub);
         return (ReadEntry(zip, "ch1.xhtml"), log);
+    }
+
+    /// <summary>把 TXT 以 <paramref name="encoding"/>（預設無 BOM 的 UTF-8）寫成檔案再轉換，回傳所有內文檔串接的結果與記錄。</summary>
+    private (string chapters, List<string> log) ConvertTxt(string fileName, string text, Encoding? encoding = null)
+    {
+        var dir = _temp.New();
+        var txt = Path.Combine(dir, fileName);
+        File.WriteAllBytes(txt, (encoding ?? new UTF8Encoding(false)).GetBytes(text));
+        var outEpub = Path.Combine(dir, "out.epub");
+        var log = new List<string>();
+        new ConversionPipeline(TestEnv.Tools()).Run(txt, outEpub, EpubOnly, new SyncProgress(log.Add));
+        return (AllChapters(outEpub), log);
     }
 
     private sealed class SyncProgress(Action<string> report) : IProgress<string>
@@ -53,7 +63,7 @@ public class AutoDetectTraditionalTests : IDisposable
     {
         var (html, log) = ConvertEpub(TraditionalBody, EpubOnly);
 
-        Assert.Contains("機械系的學生說，皇后與鄰里之間的事，我們不應該干涉。", html);
+        Assert.Contains(TraditionalClause, html);
         Assert.Contains(DetectedLine, log);
     }
 
@@ -72,6 +82,44 @@ public class AutoDetectTraditionalTests : IDisposable
         var (html, log) = ConvertEpub(SimplifiedBody, EpubOnly);
 
         Assert.Contains(SimplifiedConverted, html);
+        Assert.DoesNotContain(DetectedLine, log);
+    }
+
+    [Fact]
+    public void Traditional_text_in_head_script_and_style_is_not_sampled()
+    {
+        // 內文是簡體；head 的 title、body 裡的 script 與 style 各放大量繁體，任一處被取樣都會判為繁體
+        var traditional = Repeat(TraditionalSentence, 100);
+        var epub = Create(_temp.New());
+        using (var zip = ZipFile.Open(epub, ZipArchiveMode.Update))
+        {
+            zip.GetEntry("OEBPS/text/ch1.xhtml")!.Delete();
+            AddEntry(zip, "OEBPS/text/ch1.xhtml",
+                $"""
+                <?xml version="1.0" encoding="utf-8"?>
+                <!DOCTYPE html>
+                <html xmlns="http://www.w3.org/1999/xhtml"><head><title>{traditional}</title></head>
+                <body><style>/* {traditional} */</style><script>// {traditional}</script>{SimplifiedBody}</body></html>
+                """);
+        }
+
+        var (html, log) = ConvertEpubFile(epub, EpubOnly);
+
+        Assert.Contains(SimplifiedConverted, html);
+        Assert.DoesNotContain(DetectedLine, log);
+    }
+
+    [Fact]
+    public void Simplified_book_with_a_long_traditional_preface_is_converted()
+    {
+        // 序言約 21,500 個漢字，比從頭連續取的 21,000 個還多；其後五章簡體，全書超過 20,000 個漢字
+        var preface = "第一章 序言\n" + Repeat(TraditionalSentence + "\n", 500);
+        var chapters = string.Concat(new[] { "二", "三", "四", "五", "六" }.Select(n =>
+            $"第{n}章 开始\n" + Repeat(SimplifiedSentence + "\n", 100)));
+
+        var (allChapters, log) = ConvertTxt("简体.txt", preface + chapters);
+
+        Assert.Contains(SimplifiedConverted, allChapters);
         Assert.DoesNotContain(DetectedLine, log);
     }
 
@@ -100,31 +148,20 @@ public class AutoDetectTraditionalTests : IDisposable
     [InlineData(false)]
     public void Traditional_txt_in_big5_or_utf8_keeps_its_characters(bool big5)
     {
-        var dir = _temp.New();
-        var txt = Path.Combine(dir, "繁體.txt");
         var encoding = big5 ? CodePagesEncodingProvider.Instance.GetEncoding(950)! : new UTF8Encoding(false);
-        File.WriteAllBytes(txt, encoding.GetBytes(TraditionalTxt));
-        var outEpub = Path.Combine(dir, "out.epub");
-        var log = new List<string>();
 
-        new ConversionPipeline(TestEnv.Tools()).Run(txt, outEpub, EpubOnly, new SyncProgress(log.Add));
+        var (chapters, log) = ConvertTxt("繁體.txt", TraditionalTxt, encoding);
 
-        Assert.Contains("機械系的學生說，皇后與鄰里之間的事，我們不應該干涉。", AllChapters(outEpub));
+        Assert.Contains(TraditionalClause, chapters);
         Assert.Contains(DetectedLine, log);
     }
 
     [Fact]
     public void Simplified_txt_is_converted_by_the_selected_rule()
     {
-        var dir = _temp.New();
-        var txt = Path.Combine(dir, "简体.txt");
-        File.WriteAllText(txt, SimplifiedTxt);
-        var outEpub = Path.Combine(dir, "out.epub");
-        var log = new List<string>();
+        var (chapters, log) = ConvertTxt("简体.txt", SimplifiedTxt);
 
-        new ConversionPipeline(TestEnv.Tools()).Run(txt, outEpub, EpubOnly, new SyncProgress(log.Add));
-
-        Assert.Contains(SimplifiedConverted, AllChapters(outEpub));
+        Assert.Contains(SimplifiedConverted, chapters);
         Assert.DoesNotContain(DetectedLine, log);
     }
 
@@ -141,7 +178,7 @@ public class AutoDetectTraditionalTests : IDisposable
         Assert.All(results, r => Assert.True(r.Success, r.Error));
         using (var zip = ZipFile.OpenRead(results[0].Outputs[0]))
             Assert.Contains(SimplifiedConverted, ReadEntry(zip, "ch1.xhtml"));
-        Assert.Contains("機械系的學生說，皇后與鄰里之間的事，我們不應該干涉。", AllChapters(results[1].Outputs[0]));
+        Assert.Contains(TraditionalClause, AllChapters(results[1].Outputs[0]));
     }
 
     private static string AllChapters(string epub)
