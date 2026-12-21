@@ -71,7 +71,7 @@ public class ChapterEditPipelineTests : IDisposable
         var txt = WriteTxt(Book(
             "第一部 天", "第一卷 起", "第一章 a", "第二章 b", "第二卷 承", "第一章 c",
             "第二部 地", "第一卷 轉", "第一章 d", "第二卷 合", "第一章 e"));
-        ChapterSettings.Delete(txt, [Line(0), Line(6)]);
+        ChapterEditSession.Open(txt).Delete([Line(0), Line(6)]);
 
         var (zip, _) = Convert(txt);
         using var _z = zip;
@@ -91,7 +91,7 @@ public class ChapterEditPipelineTests : IDisposable
         var txt = WriteTxt(Book(
             "第一部 天", "第一卷 起", "第一章 a", "第二章 b", "第二卷 承", "第一章 c",
             "第二部 地", "第一卷 轉", "第一章 d", "第二卷 合", "第一章 e"));
-        ChapterSettings.Delete(txt, [Line(0)]);
+        ChapterEditSession.Open(txt).Delete([Line(0)]);
 
         var (zip, _) = Convert(txt);
         using var _z = zip;
@@ -107,7 +107,7 @@ public class ChapterEditPipelineTests : IDisposable
     {
         // 第一行是簡介（之後的行號都多 1）；刪除第一卷後，其下兩章與簡介都在目錄最外層
         var txt = WriteTxt("前言。\n" + Book("第一卷 甲", "第一章 a", "第二章 b", "第二卷 乙", "第三章 c"));
-        ChapterSettings.Delete(txt, [Line(0) + 1]);
+        ChapterEditSession.Open(txt).Delete([Line(0) + 1]);
 
         var (zip, _) = Convert(txt);
         using var _z = zip;
@@ -120,9 +120,9 @@ public class ChapterEditPipelineTests : IDisposable
     public void A_two_level_book_is_converted_with_its_renamed_and_deleted_chapters()
     {
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b", "第二卷 乙", "第三章 c", "第四章 d"));
-        ChapterSettings.Rename(txt, Line(3), "第二卷 新卷名");
-        ChapterSettings.Rename(txt, Line(1), "第一章 简体,说明2024");
-        ChapterSettings.Delete(txt, [Line(5)]);
+        ChapterEditSession.Open(txt).Rename(Line(3), "第二卷 新卷名");
+        ChapterEditSession.Open(txt).Rename(Line(1), "第一章 简体,说明2024");
+        ChapterEditSession.Open(txt).Delete([Line(5)]);
 
         var (zip, log) = Convert(txt);
         using var _ = zip;
@@ -142,9 +142,9 @@ public class ChapterEditPipelineTests : IDisposable
     public void A_one_level_book_is_converted_with_its_edits_and_unmatched_edits_are_reported()
     {
         var txt = WriteTxt(Book("第一章 a", "第二章 b", "第三章 c"));
-        ChapterSettings.Rename(txt, Line(0), "第一章 新名");
-        ChapterSettings.Delete(txt, [Line(2)]);
-        ChapterSettings.Rename(txt, Line(1), "第二章 新名");
+        ChapterEditSession.Open(txt).Rename(Line(0), "第一章 新名");
+        ChapterEditSession.Open(txt).Delete([Line(2)]);
+        ChapterEditSession.Open(txt).Rename(Line(1), "第二章 新名");
         File.WriteAllText(txt, Book("第一章 a", "第二章 b 改過", "第三章 c"), new UTF8Encoding(false));
 
         var (zip, log) = Convert(txt);
@@ -160,8 +160,8 @@ public class ChapterEditPipelineTests : IDisposable
         var txt = WriteTxt(Book(
             "第一部 天", "第一卷 起", "第一章 a", "第二章 b", "第二卷 承", "第一章 c",
             "第二部 地", "第一卷 轉", "第一章 d", "第二卷 合", "第一章 e"));
-        ChapterSettings.Delete(txt, [Line(4)]);
-        ChapterSettings.Rename(txt, Line(6), "第二部 新名");
+        ChapterEditSession.Open(txt).Delete([Line(4)]);
+        ChapterEditSession.Open(txt).Rename(Line(6), "第二部 新名");
 
         var (zip, log) = Convert(txt);
         using var _ = zip;
@@ -177,8 +177,8 @@ public class ChapterEditPipelineTests : IDisposable
     public void A_two_level_adjustment_and_a_rename_are_converted_and_counted_together_in_the_log()
     {
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b"));
-        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
-        ChapterSettings.Rename(txt, Line(2), "第二章 新名");
+        ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
+        ChapterEditSession.Open(txt).Rename(Line(2), "第二章 新名");
 
         var (zip, log) = Convert(txt);
         using var _ = zip;
@@ -192,7 +192,7 @@ public class ChapterEditPipelineTests : IDisposable
     public void A_three_level_adjustment_alone_is_converted_and_logged_as_one_edit()
     {
         var txt = WriteTxt(Book("第一部 天", "第一卷 甲", "第一章 a", "第二卷 乙", "第一章 b"));
-        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["部"] = 1, ["卷"] = 2, ["章"] = 3 });
+        ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["部"] = 1, ["卷"] = 2, ["章"] = 3 });
 
         var (zip, log) = Convert(txt);
         using var _ = zip;
@@ -205,7 +205,7 @@ public class ChapterEditPipelineTests : IDisposable
     public void A_level_adjustment_whose_units_changed_is_reported_and_automatic_levels_are_used()
     {
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b"));
-        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
+        ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
         File.WriteAllText(txt, Book("第一章 a", "第二章 b"), new UTF8Encoding(false));
 
         var (zip, log) = Convert(txt);
@@ -220,7 +220,7 @@ public class ChapterEditPipelineTests : IDisposable
     public void A_book_whose_chapters_are_all_deleted_is_converted_split_by_length()
     {
         var txt = WriteTxt("簡介。\n" + Book("第一章 a", "第二章 b"));
-        ChapterSettings.Delete(txt, [Line(0) + 1, Line(1) + 1]);
+        ChapterEditSession.Open(txt).Delete([Line(0) + 1, Line(1) + 1]);
 
         var (zip, log) = Convert(txt);
         using var _ = zip;
@@ -234,7 +234,7 @@ public class ChapterEditPipelineTests : IDisposable
     public void A_book_without_headings_reports_edits_that_no_longer_match()
     {
         var txt = WriteTxt(Book("第一章 a", "第二章 b"));
-        ChapterSettings.Delete(txt, [Line(1)]);
+        ChapterEditSession.Open(txt).Delete([Line(1)]);
         File.WriteAllText(txt, "沒有標題的文字。\n", new UTF8Encoding(false));
 
         var (zip, log) = Convert(txt);

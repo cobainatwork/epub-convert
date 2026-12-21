@@ -52,7 +52,7 @@ public class ChapterLevelAdjustmentTests : IDisposable
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b", "第三章 c"));
         Assert.Equal([("第一卷 甲", 1), ("第一章 a", 1), ("第二章 b", 1), ("第三章 c", 1)], Levels(TxtBook.Load(txt)));
 
-        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
+        ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
 
         var book = TxtBook.Load(txt);
         Assert.Equal([("第一卷 甲", 1), ("第一章 a", 2), ("第二章 b", 2), ("第三章 c", 2)], Levels(book));
@@ -73,7 +73,7 @@ public class ChapterLevelAdjustmentTests : IDisposable
         Assert.Contains(new ChapterUnit("卷", 0, 1), auto.Units);
         Assert.DoesNotContain(auto.Chapters, c => c.Unit == "卷");
 
-        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
+        ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
 
         var book = TxtBook.Load(txt);
         Assert.Equal(
@@ -88,7 +88,7 @@ public class ChapterLevelAdjustmentTests : IDisposable
     {
         // 同一層共用一個編號序列（§2），卷號接不上章號而成為疑似標題；單位組合不因此改變
         var txt = WriteTxt(Book(TwoLevels));
-        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 1 });
+        ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 1 });
 
         var first = TxtBook.Load(txt);
         var second = TxtBook.Load(txt);
@@ -106,7 +106,7 @@ public class ChapterLevelAdjustmentTests : IDisposable
     {
         var txt = WriteTxt(Book("第一部 天", "第一卷 甲", "第一章 a", "第二章 b", "第二卷 乙", "第一章 c", "第二章 d"));
 
-        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["部"] = 1, ["卷"] = 2, ["章"] = 3 });
+        ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["部"] = 1, ["卷"] = 2, ["章"] = 3 });
 
         Assert.Equal(
             [("第一部 天", 1), ("第一卷 甲", 2), ("第一章 a", 3), ("第二章 b", 3), ("第二卷 乙", 2), ("第一章 c", 3), ("第二章 d", 3)],
@@ -117,10 +117,10 @@ public class ChapterLevelAdjustmentTests : IDisposable
     public void Restoring_automatic_levels_removes_the_adjustment_and_keeps_the_edits()
     {
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b", "第三章 c"));
-        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
-        ChapterSettings.Rename(txt, Line(1), "第一章 新名");
+        ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
+        ChapterEditSession.Open(txt).Rename(Line(1), "第一章 新名");
 
-        ChapterSettings.RestoreLevels(txt);
+        ChapterEditSession.Open(txt).RestoreLevels();
 
         var book = TxtBook.Load(txt);
         Assert.All(book.Chapters, c => Assert.Equal(1, c.Level));
@@ -128,7 +128,7 @@ public class ChapterLevelAdjustmentTests : IDisposable
         Assert.False(book.Edits.LevelsApplied);
         Assert.Null(ChapterSettings.Read(txt).Levels);
 
-        ChapterSettings.RestoreAll(txt);
+        ChapterEditSession.Open(txt).RestoreAll();
         Assert.False(File.Exists(ChapterSettings.PathOf(txt)));
     }
 
@@ -136,13 +136,13 @@ public class ChapterLevelAdjustmentTests : IDisposable
     public void The_settings_file_is_kept_while_there_is_a_level_adjustment_and_deleted_when_nothing_is_left()
     {
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b", "第三章 c"));
-        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
-        ChapterSettings.Delete(txt, [Line(2)]);
+        ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
+        ChapterEditSession.Open(txt).Delete([Line(2)]);
 
-        ChapterSettings.Restore(txt, Assert.Single(ChapterSettings.Read(txt).Edits));
+        ChapterEditSession.Open(txt).Restore(Assert.Single(ChapterSettings.Read(txt).Edits));
         Assert.Equal(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 }, ChapterSettings.Read(txt).Levels);
 
-        ChapterSettings.RestoreLevels(txt);
+        ChapterEditSession.Open(txt).RestoreLevels();
         Assert.False(File.Exists(ChapterSettings.PathOf(txt)));
     }
 
@@ -151,10 +151,10 @@ public class ChapterLevelAdjustmentTests : IDisposable
     {
         // 自動判斷時卷全是疑似標題，不能刪；層級調整後卷是章節，可以刪
         var txt = WriteTxt(Book(VolumesAfterManyChapters));
-        Assert.Throws<ArgumentException>(() => ChapterSettings.Delete(txt, [Line(3)]));
-        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
+        Assert.Throws<ArgumentException>(() => ChapterEditSession.Open(txt).Delete([Line(3)]));
+        ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
 
-        ChapterSettings.Delete(txt, [Line(3)]);
+        ChapterEditSession.Open(txt).Delete([Line(3)]);
 
         var book = TxtBook.Load(txt);
         Assert.DoesNotContain(book.Chapters, c => c.Title == "第一卷 甲");
@@ -165,13 +165,13 @@ public class ChapterLevelAdjustmentTests : IDisposable
     public void The_number_of_edits_that_would_no_longer_match_is_known_before_the_levels_change()
     {
         var txt = WriteTxt(Book(VolumesAfterManyChapters));
-        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
-        ChapterSettings.Rename(txt, Line(3), "第一卷 新名");
-        ChapterSettings.Rename(txt, Line(0), "第一章 新名");
+        ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
+        ChapterEditSession.Open(txt).Rename(Line(3), "第一卷 新名");
+        ChapterEditSession.Open(txt).Rename(Line(0), "第一章 新名");
 
         // 還原為自動判斷後卷又成了疑似標題，改卷名的那一筆對不上；章名那一筆仍套用
-        Assert.Equal(1, ChapterSettings.UnmatchedAfterLevels(txt, null));
-        Assert.Equal(0, ChapterSettings.UnmatchedAfterLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 }));
+        Assert.Equal(1, ChapterEditSession.Open(txt).UnmatchedAfterLevels(null));
+        Assert.Equal(0, ChapterEditSession.Open(txt).UnmatchedAfterLevels(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 }));
     }
 
     [Theory]
@@ -205,9 +205,9 @@ public class ChapterLevelAdjustmentTests : IDisposable
     public void Deleting_every_chapter_after_an_adjustment_splits_the_text_by_length()
     {
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b"));
-        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
+        ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
 
-        ChapterSettings.Delete(txt, [Line(0), Line(1), Line(2)]);
+        ChapterEditSession.Open(txt).Delete([Line(0), Line(1), Line(2)]);
 
         var book = TxtBook.Load(txt);
         Assert.True(book.SplitByLength);
@@ -243,7 +243,7 @@ public class ChapterLevelAdjustmentTests : IDisposable
         var levels = combination.Split(',').Select(p => p.Split(':')).ToDictionary(p => p[0], p => int.Parse(p[1]));
 
         Assert.Equal(reason, ChapterSettings.LevelProblem(levels));
-        Assert.Equal(reason, Assert.Throws<ArgumentException>(() => ChapterSettings.SetLevels(txt, levels)).Message.Split(" (")[0]);
+        Assert.Equal(reason, Assert.Throws<ArgumentException>(() => ChapterEditSession.Open(txt).SetLevels(levels)).Message.Split(" (")[0]);
         Assert.False(File.Exists(ChapterSettings.PathOf(txt)));
     }
 
@@ -253,7 +253,7 @@ public class ChapterLevelAdjustmentTests : IDisposable
         var txt = WriteTxt(Book(TwoLevels));
 
         Assert.Null(ChapterSettings.LevelProblem(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 1 }));
-        Assert.Throws<ArgumentException>(() => ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["回"] = 2 }));
+        Assert.Throws<ArgumentException>(() => ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["卷"] = 1, ["回"] = 2 }));
         Assert.False(File.Exists(ChapterSettings.PathOf(txt)));
     }
 
@@ -261,7 +261,7 @@ public class ChapterLevelAdjustmentTests : IDisposable
     public void The_preview_shows_the_adjusted_levels_like_the_conversion()
     {
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b"));
-        ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
+        ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["卷"] = 1, ["章"] = 2 });
 
         var preview = TxtPreview.Load(txt, ChapterIssues.DefaultShortThreshold);
 
@@ -281,7 +281,7 @@ public class ChapterLevelAdjustmentTests : IDisposable
         var book = TxtBook.Load(txt);
 
         Assert.False(book.CanAdjustLevels);
-        Assert.Throws<ArgumentException>(() => ChapterSettings.SetLevels(txt, new Dictionary<string, int> { ["章"] = 1 }));
+        Assert.Throws<ArgumentException>(() => ChapterEditSession.Open(txt).SetLevels(new Dictionary<string, int> { ["章"] = 1 }));
         Assert.False(File.Exists(ChapterSettings.PathOf(txt)));
     }
 }

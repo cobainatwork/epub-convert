@@ -243,7 +243,7 @@ public class TxtPreviewBrowserTests : IDisposable
     public void A_book_with_every_chapter_deleted_is_shown_as_segments()
     {
         var txt = WriteTxt(Book("第1章 a", "第2章 b", "第3章 c"));
-        ChapterSettings.Delete(txt, [2, 5, 8]);
+        ChapterEditSession.Open(txt).Delete([2, 5, 8]);
         var browser = TxtPreviewBrowser.Load(txt, 500);
 
         Assert.Equal("章節編修後沒有章節，將每 10,000 字分一段，共 1 段", browser.Summary);
@@ -259,8 +259,8 @@ public class TxtPreviewBrowserTests : IDisposable
     {
         var txt = WriteTxt(TwoLevels);
         // TwoLevels 的行號：簡介 1，之後每個標題佔三行（空行、標題、內文），第 1 章在第 3 行
-        ChapterSettings.Rename(txt, 3 + 3 * 2, "第2章 改過的名字");   // 「第2章 a」
-        ChapterSettings.Delete(txt, [3 + 3 * 3]);                     // 「第3章 b」併入前一章
+        ChapterEditSession.Open(txt).Rename(3 + 3 * 2, "第2章 改過的名字");   // 「第2章 a」
+        ChapterEditSession.Open(txt).Delete([3 + 3 * 3]);                     // 「第3章 b」併入前一章
         var browser = TxtPreviewBrowser.Load(txt, 0);
 
         Assert.Equal(["（第一卷之前）|1 章", "第一卷 起|4 章", "第二卷 承|5 章"], Groups(browser));

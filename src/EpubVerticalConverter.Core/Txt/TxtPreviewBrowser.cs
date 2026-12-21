@@ -78,7 +78,7 @@ public sealed class TxtPreviewBrowser
     private const int ContentParagraphs = 30;
     /// <summary>「已編修」中對不上 TXT 的編修的組名列：不屬於 <see cref="Groups"/> 的任何一組。</summary>
     public const int UnmatchedGroup = -1;
-    private readonly string _txtPath;
+    private readonly ChapterEditSession _session;
     private readonly int _shortThreshold;
     private readonly TxtBook _book;
     private readonly ChapterIssues _issues;
@@ -86,9 +86,10 @@ public sealed class TxtPreviewBrowser
     private readonly List<TxtPreviewRow> _rows;
     private readonly Dictionary<int, TxtChapter> _chapterAt;
 
-    private TxtPreviewBrowser(string txtPath, TxtBook book, int shortThreshold)
+    private TxtPreviewBrowser(ChapterEditSession session, int shortThreshold)
     {
-        _txtPath = txtPath;
+        _session = session;
+        var book = session.Book;
         _shortThreshold = shortThreshold;
         _book = book;
         _issues = ChapterIssues.Of(book, shortThreshold);
@@ -98,7 +99,7 @@ public sealed class TxtPreviewBrowser
     }
 
     /// <exception cref="InvalidDataException">與轉換時相同：編碼不支援、沒有文字，或超過上限。</exception>
-    public static TxtPreviewBrowser Load(string txtPath, int shortThreshold) => new(txtPath, TxtBook.Load(txtPath), shortThreshold);
+    public static TxtPreviewBrowser Load(string txtPath, int shortThreshold) => new(ChapterEditSession.Open(txtPath), shortThreshold);
 
     // 以下編修與還原都立即寫入章節設定檔，再由 TXT 重新計算（§8 不變量），回傳 PreviewEdited。
     // 寫入失敗丟 IOException「無法儲存章節設定檔：<原因>」，編修不生效。
@@ -106,36 +107,36 @@ public sealed class TxtPreviewBrowser
     /// <summary>§6.1 改標題。</summary>
     /// <exception cref="ArgumentException">新標題空白。</exception>
     public PreviewEdited Rename(TxtPreviewRow row, string newTitle) =>
-        Reloaded(ChapterSettings.Rename(_txtPath, row.LineNumber!.Value, newTitle));
+        Reloaded(_session.Rename(row.LineNumber!.Value, newTitle));
 
     /// <summary>§6.2 刪除章節（可多選）。</summary>
     public PreviewEdited Delete(IReadOnlyCollection<TxtPreviewRow> rows) =>
-        Reloaded(ChapterSettings.Delete(_txtPath, [.. rows.Select(r => r.LineNumber!.Value)]));
+        Reloaded(_session.Delete([.. rows.Select(r => r.LineNumber!.Value)]));
 
     /// <summary>§4.6 還原一筆（對不上 TXT 的則是移除這一筆），順序不限。</summary>
-    public PreviewEdited Restore(EditedRow row) => Reloaded(ChapterSettings.Restore(_txtPath, row.Edit));
+    public PreviewEdited Restore(EditedRow row) => Reloaded(_session.Restore(row.Edit));
 
     /// <summary>§5.3「還原為自動判斷」與 §4.6 還原（或移除）層級調整那一筆；改標題與刪除保留。</summary>
-    public PreviewEdited RestoreLevels() => Reloaded(ChapterSettings.RestoreLevels(_txtPath));
+    public PreviewEdited RestoreLevels() => Reloaded(_session.RestoreLevels());
 
     /// <summary>§4.6 全部還原：刪除章節設定檔，回到程式自動切分的結果。</summary>
-    public PreviewEdited RestoreAll() => Reloaded(ChapterSettings.RestoreAll(_txtPath));
+    public PreviewEdited RestoreAll() => Reloaded(_session.RestoreAll());
 
     /// <summary>§5.3 層級調整：依這組層級重新切分，再套用改標題與刪除。</summary>
     /// <exception cref="ArgumentException">組合不合法，或單位與偵測到的不同。</exception>
     public PreviewEdited SetLevels(IReadOnlyDictionary<string, int> levels) =>
         // 沒有改動時不寫檔，否則「已編修」會多出一筆什麼都沒變的層級調整
-        IsCurrent(levels) ? new(this, null) : Reloaded(ChapterSettings.SetLevels(_txtPath, levels));
+        IsCurrent(levels) ? new(this, null) : Reloaded(_session.SetLevels(levels));
 
     private bool IsCurrent(IReadOnlyDictionary<string, int> levels) =>
         levels.Count == Units.Count && Units.All(u => levels.GetValueOrDefault(u.Unit) == u.Level);
 
     /// <summary>
     /// §5.3 確定前的提示：改用 <paramref name="levels"/>（null 為還原為自動判斷）後，有既有編修將對不上時的文字；沒有時為 null。
-    /// 會重新讀取並切分 TXT 兩次，大書不要在 UI 執行緒呼叫。
+    /// 會切分 TXT 兩次，大書不要在 UI 執行緒呼叫。TXT 在預覽開啟後被改過時擲 <see cref="PreviewOutdatedException"/>。
     /// </summary>
     public string? LevelsConfirmation(IReadOnlyDictionary<string, int>? levels) =>
-        ChapterSettings.UnmatchedAfterLevels(_txtPath, levels) is var n and > 0 ? $"調整層級後，有 {n:N0} 筆編修將對不上。" : null;
+        _session.UnmatchedAfterLevels(levels) is var n and > 0 ? $"調整層級後，有 {n:N0} 筆編修將對不上。" : null;
 
     /// <summary>§4.2「調整」：單位不到 2 個、沒有章節時不提供。</summary>
     public bool CanAdjustLevels => _book.CanAdjustLevels;
@@ -175,7 +176,7 @@ public sealed class TxtPreviewBrowser
             : text;
     }
 
-    private PreviewEdited Reloaded(string? notice) => new(Load(_txtPath, _shortThreshold), notice);
+    private PreviewEdited Reloaded(ChapterEdited edited) => new(new TxtPreviewBrowser(edited.Session, _shortThreshold), edited.Notice);
 
     public IReadOnlyList<PreviewGroup> Groups { get; }
 
@@ -204,7 +205,7 @@ public sealed class TxtPreviewBrowser
     };
 
     /// <summary>以新的過短門檻重新標示（§4.2），不重新讀取 TXT。</summary>
-    public TxtPreviewBrowser WithThreshold(int shortThreshold) => new(_txtPath, _book, shortThreshold);
+    public TxtPreviewBrowser WithThreshold(int shortThreshold) => new(_session, shortThreshold);
 
     /// <summary>點「簡介」時的內容預覽：簡介頁全文。沒有簡介頁時為 null，左側不列「簡介」。</summary>
     public PreviewContent? Introduction => _book.Introduction.Count == 0 ? null

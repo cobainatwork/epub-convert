@@ -30,7 +30,7 @@ public class ChapterEditTests : IDisposable
     {
         var txt = WriteTxt(Book("第一章 起", "第二章 承"));
 
-        ChapterSettings.Rename(txt, Line(1), "第二章 新名");
+        ChapterEditSession.Open(txt).Rename(Line(1), "第二章 新名");
 
         Assert.Equal(["第一章 起", "第二章 新名"], Titles(TxtBook.Load(txt)));
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(txt)!, "書.chapters.json")));
@@ -41,12 +41,12 @@ public class ChapterEditTests : IDisposable
     {
         var txt = WriteTxt(Book("第一章 起", "第二章 承"));
 
-        ChapterSettings.Rename(txt, Line(1), "第二章 甲");
-        ChapterSettings.Rename(txt, Line(1), "第二章 乙");
+        ChapterEditSession.Open(txt).Rename(Line(1), "第二章 甲");
+        ChapterEditSession.Open(txt).Rename(Line(1), "第二章 乙");
         var edit = Assert.Single(ChapterSettings.Read(txt).Edits);
         Assert.Equal(new ChapterEdit(ChapterEditAction.Rename, "第二章 承", 1, 1, Line(1), "第二章 乙"), edit);
 
-        ChapterSettings.Rename(txt, Line(1), "第二章 承");
+        ChapterEditSession.Open(txt).Rename(Line(1), "第二章 承");
         Assert.Empty(ChapterSettings.Read(txt).Edits);
         Assert.False(File.Exists(ChapterSettings.PathOf(txt)));   // 沒有編修時不留空設定檔
         Assert.Equal(["第一章 起", "第二章 承"], Titles(TxtBook.Load(txt)));
@@ -63,7 +63,7 @@ public class ChapterEditTests : IDisposable
         var txt = WriteTxt("簡介。\n" + Book("第一章 起", "第二章 承", "第三章 轉"));
         var before = TotalChars(TxtBook.Load(txt));
 
-        ChapterSettings.Delete(txt, [Line(1) + 1]);   // 簡介佔一行
+        ChapterEditSession.Open(txt).Delete([Line(1) + 1]);   // 簡介佔一行
 
         var book = TxtBook.Load(txt);
         Assert.Equal(["第一章 起", "第三章 轉"], Titles(book));
@@ -77,8 +77,8 @@ public class ChapterEditTests : IDisposable
         var withIntroduction = WriteTxt("簡介。\n" + Book("第一章 起", "第二章 承"));
         var without = WriteTxt(Book("第一章 起", "第二章 承"));
 
-        ChapterSettings.Delete(withIntroduction, [Line(0) + 1]);
-        ChapterSettings.Delete(without, [Line(0)]);
+        ChapterEditSession.Open(withIntroduction).Delete([Line(0) + 1]);
+        ChapterEditSession.Open(without).Delete([Line(0)]);
 
         Assert.Equal(["簡介。", "第一章 起", "「第一章 起」的內文。"], TxtBook.Load(withIntroduction).Introduction);
         Assert.Equal(["第一章 起", "「第一章 起」的內文。"], TxtBook.Load(without).Introduction);
@@ -90,8 +90,8 @@ public class ChapterEditTests : IDisposable
     {
         var txt = WriteTxt(Book("第一章 起", "第二章 承"));
 
-        ChapterSettings.Rename(txt, Line(1), "第二章 新名");
-        ChapterSettings.Delete(txt, [Line(1)]);
+        ChapterEditSession.Open(txt).Rename(Line(1), "第二章 新名");
+        ChapterEditSession.Open(txt).Delete([Line(1)]);
 
         var edit = Assert.Single(ChapterSettings.Read(txt).Edits);
         Assert.Equal(new ChapterEdit(ChapterEditAction.Delete, "第二章 承", 1, 1, Line(1)), edit);
@@ -108,7 +108,7 @@ public class ChapterEditTests : IDisposable
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b", "第二卷 乙", "第三章 c", "第四章 d"));
         var before = TotalChars(TxtBook.Load(txt));
 
-        ChapterSettings.Delete(txt, [Line(3)]);
+        ChapterEditSession.Open(txt).Delete([Line(3)]);
 
         var book = TxtBook.Load(txt);
         Assert.Equal(["第一卷 甲*", "  第一章 a", "  第二章 b", "  第三章 c", "  第四章 d"], Tree(txt));
@@ -121,7 +121,7 @@ public class ChapterEditTests : IDisposable
     {
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b", "第二卷 乙", "第三章 c", "第四章 d"));
 
-        ChapterSettings.Delete(txt, [Line(0)]);
+        ChapterEditSession.Open(txt).Delete([Line(0)]);
 
         Assert.Equal(["簡介", "第一章 a", "第二章 b", "第二卷 乙*", "  第三章 c", "  第四章 d"], Tree(txt));
     }
@@ -134,7 +134,7 @@ public class ChapterEditTests : IDisposable
             "第二部 地", "第一卷 轉", "第一章 e", "第二章 f", "第二卷 合", "第一章 g", "第二章 h"));
         var before = TotalChars(TxtBook.Load(txt));
 
-        ChapterSettings.Delete(txt, [Line(8)]);   // 第二部的第一卷：之前沒有同部的卷，章改歸第二部
+        ChapterEditSession.Open(txt).Delete([Line(8)]);   // 第二部的第一卷：之前沒有同部的卷，章改歸第二部
 
         Assert.Equal(
             ["第一部 天*", "  第一卷 起*", "    第一章 a", "    第二章 b", "  第二卷 承*", "    第一章 c", "    第二章 d",
@@ -149,8 +149,8 @@ public class ChapterEditTests : IDisposable
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b", "第二卷 乙", "第一章 c", "第二章 d"));
         var before = TotalChars(TxtBook.Load(txt));
 
-        ChapterSettings.Delete(txt, [Line(4)]);
-        ChapterSettings.Delete(txt, [Line(3)]);
+        ChapterEditSession.Open(txt).Delete([Line(4)]);
+        ChapterEditSession.Open(txt).Delete([Line(3)]);
 
         var book = TxtBook.Load(txt);
         Assert.Equal(["第一卷 甲", "第一章 a", "第二章 b", "第二章 d"], Titles(book));
@@ -163,7 +163,7 @@ public class ChapterEditTests : IDisposable
     {
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b", "第二卷 乙", "第一章 c", "第二章 d"));
 
-        ChapterSettings.Delete(txt, [Line(4), Line(5)]);
+        ChapterEditSession.Open(txt).Delete([Line(4), Line(5)]);
 
         Assert.Equal(["第一卷 甲*", "  第一章 a", "  第二章 b", "第二卷 乙*"], Tree(txt));
     }
@@ -177,7 +177,7 @@ public class ChapterEditTests : IDisposable
         var text = "《書》\n作者：某人\n簡介。\n" + Book(headings);
         var txt = WriteTxt(text);
 
-        ChapterSettings.Delete(txt, [.. headings.Select((_, i) => Line(i) + 3)]);
+        ChapterEditSession.Open(txt).Delete([.. headings.Select((_, i) => Line(i) + 3)]);
 
         var book = TxtBook.Load(txt);
         Assert.True(book.SplitByLength);
@@ -193,12 +193,12 @@ public class ChapterEditTests : IDisposable
     public void Edits_can_be_undone_one_by_one_in_any_order_even_after_every_chapter_was_deleted()
     {
         var txt = WriteTxt(Book("第一卷 甲", "第一章 a", "第二章 b", "第二卷 乙", "第三章 c"));
-        ChapterSettings.Rename(txt, Line(2), "第二章 新名");
-        ChapterSettings.Delete(txt, [.. Enumerable.Range(0, 5).Select(Line)]);
+        ChapterEditSession.Open(txt).Rename(Line(2), "第二章 新名");
+        ChapterEditSession.Open(txt).Delete([.. Enumerable.Range(0, 5).Select(Line)]);
         Assert.True(TxtBook.Load(txt).SplitByLength);
 
         var edits = ChapterSettings.Read(txt).Edits;
-        void Undo(string original) => ChapterSettings.Restore(txt, edits.Single(e => e.Original == original));
+        void Undo(string original) => ChapterEditSession.Open(txt).Restore(edits.Single(e => e.Original == original));
 
         Undo("第一章 a");
         Assert.Equal(["簡介", "第一章 a"], Tree(txt));
@@ -216,10 +216,10 @@ public class ChapterEditTests : IDisposable
     public void Undoing_everything_deletes_the_settings_file()
     {
         var txt = WriteTxt(Book("第一章 a", "第二章 b"));
-        ChapterSettings.Rename(txt, Line(0), "第一章 新名");
-        ChapterSettings.Delete(txt, [Line(1)]);
+        ChapterEditSession.Open(txt).Rename(Line(0), "第一章 新名");
+        ChapterEditSession.Open(txt).Delete([Line(1)]);
 
-        ChapterSettings.RestoreAll(txt);
+        ChapterEditSession.Open(txt).RestoreAll();
 
         Assert.False(File.Exists(ChapterSettings.PathOf(txt)));
         Assert.Equal(["第一章 a", "第二章 b"], Titles(TxtBook.Load(txt)));
@@ -232,8 +232,8 @@ public class ChapterEditTests : IDisposable
     public void Edits_still_apply_after_lines_are_added_before_the_chapters()
     {
         var txt = WriteTxt(Book("第一章 a", "第二章 b", "第三章 c"));
-        ChapterSettings.Rename(txt, Line(0), "第一章 新名");
-        ChapterSettings.Delete(txt, [Line(1)]);
+        ChapterEditSession.Open(txt).Rename(Line(0), "第一章 新名");
+        ChapterEditSession.Open(txt).Delete([Line(1)]);
 
         Rewrite(txt, "新增的簡介。\n再一行。\n" + Book("第一章 a", "第二章 b", "第三章 c"));
 
@@ -247,7 +247,7 @@ public class ChapterEditTests : IDisposable
     public void When_a_duplicate_title_is_removed_from_the_txt_the_deletion_of_the_other_one_no_longer_matches()
     {
         var txt = WriteTxt(Book("第一章 前", "第二章 決戰", "第二章 決戰", "第三章 後", "第四章 終"));
-        ChapterSettings.Delete(txt, [Line(2)]);
+        ChapterEditSession.Open(txt).Delete([Line(2)]);
         Assert.Equal(["第一章 前", "第二章 決戰", "第三章 後", "第四章 終"], Titles(TxtBook.Load(txt)));
 
         Rewrite(txt, Book("第一章 前", "第二章 決戰", "第三章 後", "第四章 終"));
@@ -264,7 +264,7 @@ public class ChapterEditTests : IDisposable
         string Volumes(string thirdFirstChapter) => Book(
             "第一卷 甲", "第一章", "第二章", "第二卷 乙", "第一章", "第二章", "第三卷 丙", thirdFirstChapter, "第二章");
         var txt = WriteTxt(Volumes("第一章"));
-        ChapterSettings.Delete(txt, [Line(4)]);   // 第二卷的第一章（同名 3 個中的第 2 個）
+        ChapterEditSession.Open(txt).Delete([Line(4)]);   // 第二卷的第一章（同名 3 個中的第 2 個）
 
         Rewrite(txt, Volumes("第一章 改了"));
 
@@ -277,7 +277,7 @@ public class ChapterEditTests : IDisposable
     public void An_edit_whose_title_was_changed_in_the_txt_no_longer_matches()
     {
         var txt = WriteTxt(Book("第一章 a", "第二章 b"));
-        ChapterSettings.Rename(txt, Line(1), "第二章 新名");
+        ChapterEditSession.Open(txt).Rename(Line(1), "第二章 新名");
 
         Rewrite(txt, Book("第一章 a", "第二章 b 修訂"));
 
@@ -290,10 +290,10 @@ public class ChapterEditTests : IDisposable
     public void A_new_edit_replaces_an_unmatched_one_with_the_same_title_and_occurrence_so_the_file_stays_readable()
     {
         var txt = WriteTxt(Book("第一章 a", "第二章 b", "第二章 b", "第三章 c"));
-        ChapterSettings.Delete(txt, [Line(1)]);   // 「第二章 b」同名 2 個中的第 1 個
+        ChapterEditSession.Open(txt).Delete([Line(1)]);   // 「第二章 b」同名 2 個中的第 1 個
         Rewrite(txt, Book("第一章 a", "第二章 b", "第三章 c"));
 
-        ChapterSettings.Rename(txt, Line(1), "第二章 新名");   // 現在同名 1 個中的第 1 個
+        ChapterEditSession.Open(txt).Rename(Line(1), "第二章 新名");   // 現在同名 1 個中的第 1 個
 
         var settings = ChapterSettings.Read(txt);
         Assert.False(settings.Unreadable);
@@ -304,7 +304,7 @@ public class ChapterEditTests : IDisposable
     public void Edits_never_match_a_book_without_headings_and_its_segments_cannot_be_edited()
     {
         var txt = WriteTxt(Book("第一章 a", "第二章 b"));
-        ChapterSettings.Rename(txt, Line(0), "第一章 新名");
+        ChapterEditSession.Open(txt).Rename(Line(0), "第一章 新名");
         Rewrite(txt, "沒有標題的一段文字。\n");
 
         var book = TxtBook.Load(txt);
@@ -312,7 +312,7 @@ public class ChapterEditTests : IDisposable
         Assert.Equal(0, book.Edits.Applied);
         Assert.Equal(ChapterSettings.Read(txt).Edits, book.Edits.Unmatched);
         Assert.Equal("沒有找到章節標題，改為每 10,000 字分一段", book.SplitSummary(shortThreshold: 0));
-        Assert.Throws<ArgumentException>(() => ChapterSettings.Delete(txt, [1]));
+        Assert.Throws<ArgumentException>(() => ChapterEditSession.Open(txt).Delete([1]));
     }
 
     private const string ValidEdit = """{ "action": "delete", "original": "第二章 b", "occurrence": 1, "count": 1, "line": 5 }""";
@@ -381,20 +381,20 @@ public class ChapterEditTests : IDisposable
         var path = ChapterSettings.PathOf(txt);
         File.WriteAllText(path, "損壞的內容");
 
-        var notice = ChapterSettings.Delete(txt, [Line(1)]);
+        var notice = ChapterEditSession.Open(txt).Delete([Line(1)]).Notice;
 
         Assert.Equal("原章節設定檔無法讀取，已另存為 書.chapters.json.bak", notice);
         Assert.Equal("損壞的內容", File.ReadAllText(path + ".bak"));
         Assert.False(ChapterSettings.Read(txt).Unreadable);
         Assert.Equal(["第一章 a"], Titles(TxtBook.Load(txt)));
-        Assert.Null(ChapterSettings.Delete(txt, [Line(0)]));   // 之後的編修不再備份
+        Assert.Null(ChapterEditSession.Open(txt).Delete([Line(0)]).Notice);   // 之後的編修不再備份
     }
 
     [Fact]
     public void A_failed_write_keeps_the_old_file_intact_reports_the_reason_and_the_edit_does_not_take_effect()
     {
         var txt = WriteTxt(Book("第一章 a", "第二章 b"));
-        ChapterSettings.Rename(txt, Line(0), "第一章 新名");
+        ChapterEditSession.Open(txt).Rename(Line(0), "第一章 新名");
         var path = ChapterSettings.PathOf(txt);
         var before = File.ReadAllText(path);
 
@@ -402,7 +402,7 @@ public class ChapterEditTests : IDisposable
         // 先寫暫存檔再取代則在取代時失敗、正式檔不變
         using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
         {
-            var error = Assert.Throws<IOException>(() => ChapterSettings.Delete(txt, [Line(1)]));
+            var error = Assert.Throws<IOException>(() => ChapterEditSession.Open(txt).Delete([Line(1)]));
             Assert.StartsWith("無法儲存章節設定檔：", error.Message);
         }
 
@@ -417,8 +417,8 @@ public class ChapterEditTests : IDisposable
     public void The_preview_shows_the_same_edited_book_as_the_conversion_and_lists_unmatched_edits()
     {
         var txt = WriteTxt(Book("第一章 a", "第二章 b", "第三章 c"));
-        ChapterSettings.Rename(txt, Line(0), "第一章 新名");
-        ChapterSettings.Delete(txt, [Line(2)]);
+        ChapterEditSession.Open(txt).Rename(Line(0), "第一章 新名");
+        ChapterEditSession.Open(txt).Delete([Line(2)]);
         File.WriteAllText(txt, Book("第一章 a", "第二章 b", "第三章 c 改過"), new UTF8Encoding(false));
 
         var preview = TxtPreview.Load(txt, shortThreshold: 0);
@@ -436,10 +436,10 @@ public class ChapterEditTests : IDisposable
         int[] Duplicated() => [.. ChapterIssues.Of(TxtBook.Load(txt), shortThreshold: 0).Duplicates.Keys.Order()];
         Assert.Equal([Line(3), Line(4), Line(5), Line(6)], Duplicated());   // 兩個「第三章（下）」、兩個「第四章」
 
-        ChapterSettings.Rename(txt, Line(3), "第三章 改名後沒有括號");   // 改標題不影響比對，仍看原文的（下）
+        ChapterEditSession.Open(txt).Rename(Line(3), "第三章 改名後沒有括號");   // 改標題不影響比對，仍看原文的（下）
         Assert.Equal([Line(3), Line(4), Line(5), Line(6)], Duplicated());
 
-        ChapterSettings.Delete(txt, [Line(5)]);   // 刪除後不參與比對
+        ChapterEditSession.Open(txt).Delete([Line(5)]);   // 刪除後不參與比對
         Assert.Equal([Line(4), Line(6)], Duplicated());
     }
 
@@ -450,7 +450,7 @@ public class ChapterEditTests : IDisposable
     {
         var txt = WriteTxt(Book("第一章 起"));
 
-        Assert.Throws<ArgumentException>(() => ChapterSettings.Rename(txt, Line(0), blank));
+        Assert.Throws<ArgumentException>(() => ChapterEditSession.Open(txt).Rename(Line(0), blank));
         Assert.False(File.Exists(ChapterSettings.PathOf(txt)));
     }
 }

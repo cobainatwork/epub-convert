@@ -278,7 +278,7 @@ public partial class ChapterPreviewWindow : Window
             // 試算要重新切分 TXT 兩次，大書不在 UI 執行緒做
             confirmation = await Task.Run(() => browser.LevelsConfirmation(levels));
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception ex) when (IsNoticeForUser(ex))
         {
             ShowNotice(ex.Message);
             return;
@@ -300,6 +300,10 @@ public partial class ChapterPreviewWindow : Window
         await EditAsync(browser => browser.RestoreAll());
     }
 
+    /// <summary>編修與試算時，訊息就是給使用者看的提示的例外：寫入或讀取失敗、TXT 不合用，或預覽開啟後 TXT、層級調整被改過。</summary>
+    private static bool IsNoticeForUser(Exception ex) =>
+        ex is IOException or InvalidDataException or UnauthorizedAccessException or PreviewOutdatedException;
+
     /// <summary>
     /// 在背景寫入章節設定檔並由 TXT 重新計算，再換上新內容。寫入失敗時顯示原因，編修不生效、畫面不變（§6.3）。
     /// </summary>
@@ -318,14 +322,9 @@ public partial class ChapterPreviewWindow : Window
                 ChapterList.ScrollIntoView(row);
             }
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception ex) when (IsNoticeForUser(ex))
         {
             ShowNotice(ex.Message);
-        }
-        catch (ArgumentException)
-        {
-            // 預覽開啟後 TXT 被改過，選到的行已不是章節標題（空白標題已由輸入框擋下）
-            ShowNotice("TXT 在預覽開啟後有變動，這次編修沒有生效；請關閉預覽後重新開啟。");
         }
         finally
         {

@@ -51,14 +51,16 @@ public sealed record TxtBook(
         Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase);
 
     /// <exception cref="InvalidDataException">編碼不支援、沒有文字，或超過大小、章數上限。</exception>
-    public static TxtBook Load(string txtPath)
-    {
-        if (new FileInfo(txtPath).Length > MaxFileBytes)
-            throw new InvalidDataException("TXT 檔案超過 200 MB，不予處理。");
+    public static TxtBook Load(string txtPath) => From(txtPath, ReadLines(txtPath), ChapterSettings.Read(txtPath));
 
-        // 結果永遠由「TXT → 切分 → 套用編修」重新計算（章節編修規格 §8），預覽與轉換都走這裡
-        var settings = ChapterSettings.Read(txtPath);
-        var split = ChapterSplitter.Split(ReadLines(txtPath), settings.Edits, settings.Levels);
+    /// <summary>
+    /// 由已讀好的 TXT 行與章節設定檔內容組成 TXT 書。結果永遠由「TXT → 切分 → 套用編修」重新計算（章節編修規格 §8），
+    /// 轉換（<see cref="Load"/>）與章節預覽的章節編修都走這裡，所以兩者看到的一定相同。
+    /// </summary>
+    /// <exception cref="InvalidDataException">沒有文字，或超過章數上限。</exception>
+    internal static TxtBook From(string txtPath, IReadOnlyList<string> lines, ChapterSettingsContent settings)
+    {
+        var split = ChapterSplitter.Split(lines, settings.Edits, settings.Levels);
         var (introduction, chapters, suspects, splitByLength) = split;
 
         if (introduction.Count == 0 && chapters.Count == 0)
@@ -148,9 +150,11 @@ public sealed record TxtBook(
     /// 自動判斷編碼後逐行讀出，已刪掉 XML 不允許的字元。CRLF、CR、LF 都算換行。
     /// 章節切分要看縮排與空行，所以是未去空白、含空行的原始行。
     /// </summary>
-    /// <exception cref="InvalidDataException">無法判斷文字編碼：寧可失敗，也不產出亂碼書。</exception>
+    /// <exception cref="InvalidDataException">超過 200 MB，或無法判斷文字編碼：寧可失敗，也不產出亂碼書。</exception>
     internal static List<string> ReadLines(string txtPath)
     {
+        if (new FileInfo(txtPath).Length > MaxFileBytes)
+            throw new InvalidDataException("TXT 檔案超過 200 MB，不予處理。");
         using var reader = new StringReader(TxtEncoding.Decode(File.ReadAllBytes(txtPath)));
         var lines = new List<string>();
         while (reader.ReadLine() is { } line)

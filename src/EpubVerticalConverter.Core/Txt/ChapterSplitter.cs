@@ -170,6 +170,19 @@ internal static class ChapterSplitter
     }
 
     /// <summary>
+    /// 記下一筆編修（章節編修規格 §6.3 同名順位）：在未編修的切分結果中，找出標題在 <paramref name="lineNumber"/> 行的章節，
+    /// 算出原文相同的章節數與它是第幾個。套用時由 <see cref="MatchEdits"/> 依同一規則找回。
+    /// </summary>
+    /// <exception cref="ArgumentException">那一行不是章節標題（長度分段的「第 N 段」也不是，§1.4）。</exception>
+    internal static ChapterEdit EditAt(ChapterSplit unedited, int lineNumber, ChapterEditAction action, string? newTitle)
+    {
+        var chapter = (unedited.SplitByLength ? null : unedited.Chapters.SingleOrDefault(c => c.LineNumber == lineNumber))
+            ?? throw new ArgumentException($"第 {lineNumber} 行不是章節標題。", nameof(lineNumber));
+        var same = unedited.Chapters.Where(c => c.Title == chapter.Title).ToList();
+        return new ChapterEdit(action, chapter.Title, same.IndexOf(chapter) + 1, same.Count, lineNumber, newTitle);
+    }
+
+    /// <summary>
     /// 章節編修規格 §6.3 同名順位：切分結果中原文相同的章節數與記錄相同時，取同一順位的那一個；不同時對不上。
     /// 每一筆都對未編修的切分結果比對，刪掉一個同名章節不會改變其他筆的同名數。
     /// </summary>
