@@ -1,3 +1,4 @@
+using EpubVerticalConverter.Core.Convert;
 using EpubVerticalConverter.Core.Mobi;
 
 namespace EpubVerticalConverter.Core.Pipeline;
@@ -41,10 +42,21 @@ public sealed class BatchConverter
         var results = new List<BatchItemResult>(inputs.Count);
         // 這一批已分配出去的 EPUB 路徑。Windows 檔名不分大小寫，比對也不分
         var claimedOutputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < inputs.Count; i++)
+        // 輸出檔名用使用者選的規則轉換（簡體檔名轉繁體）。整批共用一個，第一次用到才開啟：開不了時那本書照常記為失敗
+        ICharConverter? nameConverter = null;
+        string ConvertName(string name) =>
+            (nameConverter ??= ConversionPipeline.OpenConverter(_tools.OpenCcDataDir, opts.OpenCcConfig)).Convert(name);
+        try
         {
-            report.Report($"[{i + 1}/{inputs.Count}] {Path.GetFileName(inputs[i])}");
-            results.Add(ConvertOne(inputs[i], effectiveOpts, outputDir, claimedOutputs, report, logOnly: WriteLog));
+            for (int i = 0; i < inputs.Count; i++)
+            {
+                report.Report($"[{i + 1}/{inputs.Count}] {Path.GetFileName(inputs[i])}");
+                results.Add(ConvertOne(inputs[i], effectiveOpts, outputDir, claimedOutputs, ConvertName, report, logOnly: WriteLog));
+            }
+        }
+        finally
+        {
+            (nameConverter as IDisposable)?.Dispose();
         }
 
         var succeeded = results.Count(r => r.Success);
@@ -55,12 +67,12 @@ public sealed class BatchConverter
     /// <summary>轉換單一檔案；失敗時回報並回傳失敗結果，不擲例外（批次不因單檔中斷）。</summary>
     /// <param name="logOnly">只寫進日誌檔、不顯示在記錄區的技術細節。</param>
     private BatchItemResult ConvertOne(string input, ConversionOptions opts, string? outputDir, HashSet<string> claimedOutputs,
-        IProgress<string> report, Action<string> logOnly)
+        Func<string, string> convertName, IProgress<string> report, Action<string> logOnly)
     {
         string? outEpub = null;
         try
         {
-            outEpub = ClaimOutputEpubPath(input, opts, outputDir, claimedOutputs, report);
+            outEpub = ClaimOutputEpubPath(input, opts, outputDir, claimedOutputs, convertName, report);
             var outputs = new ConversionPipeline(_tools).Run(input, outEpub, opts, report);
             report.Report("  ✓ 完成");
             return new BatchItemResult(input, true, null, outputs);
@@ -80,13 +92,14 @@ public sealed class BatchConverter
     /// 輸出 EPUB 的路徑（MOBI 跟著它命名）。同一批已有書用了這個檔名時，改用「名稱 (2)」「名稱 (3)」…，並在記錄區說明；
     /// 上一次轉換留下的同名舊檔則照舊覆寫。這是使用者 2026-12-20 決定的行為。
     /// </summary>
-    private static string ClaimOutputEpubPath(string input, ConversionOptions opts, string? outputDir, HashSet<string> claimedOutputs, IProgress<string> report)
+    private static string ClaimOutputEpubPath(string input, ConversionOptions opts, string? outputDir, HashSet<string> claimedOutputs,
+        Func<string, string> convertName, IProgress<string> report)
     {
         var dir = string.IsNullOrWhiteSpace(outputDir)
             ? Path.GetDirectoryName(Path.GetFullPath(input))!
             : outputDir;
         Directory.CreateDirectory(dir);
-        var name = Path.GetFileNameWithoutExtension(input);
+        var name = convertName(Path.GetFileNameWithoutExtension(input));
         var suffix = opts.Vertical ? ".vertical.epub" : ".horizontal.epub";
 
         var path = Path.GetFullPath(Path.Combine(dir, name + suffix));

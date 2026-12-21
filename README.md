@@ -59,7 +59,7 @@ dotnet publish src\EpubVerticalConverter.App -c Release -r win-x64 --self-contai
 
 1. 啟動 App，把一個或多個 `.epub`、`.txt` 拖入視窗或按「選擇檔案…」（可多選，簡體、繁體都可以）。
 2. 勾選輸出格式（EPUB／MOBI）、規則、字型（宋／黑）、直排與「排版」各項；上次的選擇會自動還原。
-3. 按「開始轉換」。預設輸出到各自來源同目錄（`<原名>.vertical.epub` 或 `.horizontal.epub`、`.mobi`），也可在「存到」選一個統一的資料夾。
+3. 按「開始轉換」。預設輸出到各自來源同目錄（`<原名>.vertical.epub` 或 `.horizontal.epub`、`.mobi`；簡體檔名依所選規則轉成繁體），也可在「存到」選一個統一的資料夾。
 4. 進度與成敗摘要同時寫入執行目錄 `logs\convert-<時間>.log`。
 
 ## 已知限制

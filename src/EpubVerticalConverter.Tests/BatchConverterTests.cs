@@ -192,6 +192,24 @@ public class BatchConverterTests : IDisposable
         Assert.Contains("同一批已有同名的輸出檔，這本改存為「Sample (2).vertical.epub」", File.ReadAllText(log));
     }
 
+    [Theory]
+    [InlineData("软件开发记", "s2twp_jieba.json", "軟體開發記.vertical.epub")]
+    [InlineData("软件开发记", null, "软件开发记.vertical.epub")]   // 選了不轉換：檔名也不動
+    [InlineData("請公子斬妖", "s2twp_jieba.json", "請公子斬妖.vertical.epub")]   // 已是繁體的檔名不被改動
+    [InlineData("超神機械師", "s2twp_jieba.json", "超神機械師.vertical.epub")]
+    public void A_simplified_source_file_name_is_converted_with_the_selected_rule(string sourceName, string? openCcConfig, string expected)
+    {
+        var dir = _temp.New();
+        var source = Path.Combine(dir, sourceName + ".epub");
+        File.Move(MinimalEpub.Create(dir), source);
+
+        var result = Assert.Single(new BatchConverter(TestEnv.Tools()).Run(
+            [source], new ConversionOptions { OutputEpub = true, OutputMobi = false, OpenCcConfig = openCcConfig }, NoProgress));
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(expected, Path.GetFileName(Assert.Single(result.Outputs)));
+    }
+
     [Fact]
     public void A_book_that_failed_without_output_does_not_force_the_next_one_to_be_renamed()
     {
