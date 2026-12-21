@@ -151,6 +151,20 @@ public class EpubPackageTests
         Assert.Contains("指向書外", refusal.Message);
     }
 
+    [Theory]
+    [InlineData("../no-such-folder/content.opf")]
+    [InlineData("\\\\no-such-host.invalid\\share\\content.opf")]   // 先查檔案的話會對外連線，且回報「找不到 OPF」
+    [InlineData("C:/Windows/content.opf")]
+    public void Load_refuses_a_rootfile_outside_the_book_before_looking_for_it(string rootfile)
+    {
+        var epub = MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName, rootfile: rootfile);
+
+        var refusal = Assert.Throws<InvalidDataException>(() => EpubPackage.Load(epub));
+
+        Assert.Contains("指向書外", refusal.Message);
+        Assert.Contains(rootfile, refusal.Message);
+    }
+
     [Fact]
     public void Load_refuses_a_location_too_long_to_be_a_path_as_an_invalid_epub()
     {

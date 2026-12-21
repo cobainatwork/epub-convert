@@ -65,6 +65,27 @@ public class PipelineIntegrationTests
     }
 
     [Fact]
+    public void Book_whose_container_points_to_an_opf_outside_itself_fails_and_writes_nothing_there()
+    {
+        // 書外放一本完整解開的書；惡意書的 rootfile 從暫存資料夾往上一層指到它的 OPF
+        var outside = Directory.CreateTempSubdirectory().FullName;
+        ZipFile.ExtractToDirectory(MinimalEpub.Create(Directory.CreateTempSubdirectory().FullName), outside);
+        var outsideOpf = Path.Combine(outside, "OEBPS", "content.opf");
+        var opfContent = File.ReadAllText(outsideOpf);
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var malicious = MinimalEpub.Create(dir, rootfile: $"../{Path.GetFileName(outside)}/OEBPS/content.opf");
+
+        var failure = Record.Exception(() => new ConversionPipeline(TestEnv.Tools())
+            .Run(malicious, Path.Combine(dir, "out.epub"), EpubOnly, new Progress<string>(_ => { })));
+
+        Assert.False(File.Exists(Path.Combine(outside, "OEBPS", "vertical.css")));
+        Assert.False(File.Exists(Path.Combine(outside, "OEBPS", "embedded.ttf")));
+        Assert.Equal(opfContent, File.ReadAllText(outsideOpf));
+        Assert.IsType<InvalidDataException>(failure);
+        Assert.Contains("指向書外", failure.Message);
+    }
+
+    [Fact]
     public void Reconverting_a_converted_book_changes_nothing_further()
     {
         var first = Convert("<p>他说“简体软件”2024年。</p>", EpubOnly);

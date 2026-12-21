@@ -9,18 +9,19 @@ public static class MinimalEpub
 {
     /// <param name="extraManifestItems">原樣插入 manifest 結尾的 XML，用來製造重複項目等不合規情形。</param>
     /// <param name="chapterHref">spine 內文在 manifest 的 href，用來製造指向書外的惡意書。</param>
+    /// <param name="rootfile">container.xml 的 rootfile，用來製造 OPF 指向書外的惡意書；書內的 OPF 照樣放在 OEBPS/content.opf。</param>
     public static string Create(string dir, string bodyHtml = "<p>简体</p>", string extraManifestItems = "",
-        string chapterHref = "text/ch1.xhtml")
+        string chapterHref = "text/ch1.xhtml", string rootfile = "OEBPS/content.opf")
     {
         var path = Path.Combine(dir, "sample.epub");
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
 
         AddEntry(zip, "mimetype", "application/epub+zip", CompressionLevel.NoCompression);
         AddEntry(zip, "META-INF/container.xml",
-            """
+            $$"""
             <?xml version="1.0"?>
             <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
-              <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+              <rootfiles><rootfile full-path="{{rootfile}}" media-type="application/oebps-package+xml"/></rootfiles>
             </container>
             """);
         AddEntry(zip, "OEBPS/content.opf",

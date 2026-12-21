@@ -110,7 +110,8 @@ public sealed class EpubPackage : IDisposable
                            .Descendants(Container + "rootfile").FirstOrDefault()?.Attribute("full-path")?.Value
                        ?? throw new InvalidDataException("非法 EPUB：container.xml 無 rootfile。");
 
-        var opfPath = Path.Combine(workDir, rootFile.Replace('/', Path.DirectorySeparatorChar));
+        // 先做純字串檢查再查檔案：網路路徑才不會因查詢而連線，書外的位置也不會被報成找不到
+        var opfPath = PathInsideBook(workDir, workDir, rootFile);
         if (!File.Exists(opfPath))
             throw new InvalidDataException($"非法 EPUB：找不到 OPF（{rootFile}）。");
         return opfPath;
