@@ -8,6 +8,7 @@ namespace EpubVerticalConverter.Core.Convert;
 internal static class TraditionalSourceDetector
 {
     private const int SampleHanCount = 21_000;
+    private const int SegmentCount = 3;
     private const int MinDistinguishingCount = 50;
     private const double MinTraditionalShare = 0.8;
 
@@ -33,11 +34,22 @@ internal static class TraditionalSourceDetector
     }
 
     /// <summary>
-    /// 取樣：依書脊順序從第一個內文檔起連續取漢字，取滿就停。
-    /// shortcut: 只取開頭，簡體書開頭若有繁體序言會被誤判；#33 改成前、中、後三段分散取樣時只換這個方法。
+    /// 取樣：內文檔依書脊順序分成前、中、後三段，從第 0、⌊n/3⌋、⌊2n/3⌋ 個起往後連續取，各取滿 7,000 個漢字就停，
+    /// 讀到下一段的起點也停；簡體書開頭的繁體序言因此不會佔滿取樣。內文檔少於 3 個時三段起點重疊，改為從頭連續取。
     /// </summary>
-    private static IEnumerable<char> Sample(IReadOnlyList<string> contentDocumentPaths) =>
-        contentDocumentPaths.SelectMany(HanCharacters).Take(SampleHanCount);
+    internal static IEnumerable<char> Sample(IReadOnlyList<string> contentDocumentPaths)
+    {
+        var n = contentDocumentPaths.Count;
+        if (n < SegmentCount)
+            return contentDocumentPaths.SelectMany(HanCharacters).Take(SampleHanCount);
+
+        return Enumerable.Range(0, SegmentCount).SelectMany(segment =>
+        {
+            var start = segment * n / SegmentCount;
+            var end = (segment + 1) * n / SegmentCount;
+            return contentDocumentPaths.Take(start..end).SelectMany(HanCharacters).Take(SampleHanCount / SegmentCount);
+        });
+    }
 
     /// <summary>一個內文檔 body 裡的漢字，依文件順序；不含 head、script、style 等非內文元素。延遲讀檔，取滿後的檔案不會解析。</summary>
     private static IEnumerable<char> HanCharacters(string docPath)
