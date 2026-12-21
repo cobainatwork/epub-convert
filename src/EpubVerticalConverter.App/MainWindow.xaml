@@ -85,14 +85,17 @@
             <TextBlock Text="輸出" Style="{StaticResource SectionLabel}" Width="54"/>
             <CheckBox x:Name="ChkEpub" Content="EPUB" IsChecked="True" Margin="0,0,22,0"/>
             <CheckBox x:Name="ChkMobi" Content="MOBI"/>
+            <!-- 沒有可用的 kindlegen.exe 時才顯示；滑鼠停留看完整原因（含應放的位置與版本） -->
+            <TextBlock x:Name="MobiUnavailable" Visibility="Collapsed" Margin="12,0,0,0" VerticalAlignment="Center"
+                       FontSize="12.5" Foreground="{StaticResource InkSoft}"/>
           </StackPanel>
 
           <!-- 輸出目錄 -->
           <DockPanel Margin="0,16,0,0" LastChildFill="True">
-            <TextBlock Text="目錄" Style="{StaticResource SectionLabel}" Width="54" DockPanel.Dock="Left"/>
+            <TextBlock Text="存到" Style="{StaticResource SectionLabel}" Width="54" DockPanel.Dock="Left"/>
             <Button Content="重設" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Height="30" Margin="8,0,0,0" Click="OnResetOutputDir"/>
             <Button Content="選擇…" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Height="30" Click="OnPickOutputDir"/>
-            <TextBlock x:Name="OutputDirLabel" Text="與來源同目錄" Foreground="{StaticResource InkSoft}"
+            <TextBlock x:Name="OutputDirLabel" Text="與來源檔同一個資料夾" Foreground="{StaticResource InkSoft}"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"
                        ToolTip="輸出檔案放置的資料夾"/>
           </DockPanel>

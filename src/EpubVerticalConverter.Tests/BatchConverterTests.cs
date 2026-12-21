@@ -221,4 +221,53 @@ public class BatchConverterTests : IDisposable
         Assert.NotEqual("上一次的舊檔", File.ReadAllText(old));
         Assert.Single(Directory.GetFiles(outDir));
     }
+
+    /// <summary>同步收集記錄區訊息（Progress&lt;T&gt; 是非同步回呼，測試讀不到）。</summary>
+    private sealed class Messages : IProgress<string>
+    {
+        public List<string> Lines { get; } = [];
+        public void Report(string value) => Lines.Add(value);
+    }
+
+    [Fact]
+    public void A_missing_source_file_is_explained_in_plain_words_and_the_raw_error_goes_only_to_the_log_file()
+    {
+        var dir = _temp.New();
+        var log = Path.Combine(dir, "batch.log");
+        var shown = new Messages();
+
+        new BatchConverter(TestEnv.Tools()).Run(
+            [Path.Combine(dir, "已刪除.epub")], new ConversionOptions { OutputEpub = true }, shown, log);
+
+        Assert.Contains("  ✗ 失敗：找不到這個檔案，可能已被移動或刪除。", shown.Lines);
+        Assert.DoesNotContain(shown.Lines, line => line.Contains("Could not find"));
+        Assert.Contains("Could not find", File.ReadAllText(log));
+    }
+
+    [Fact]
+    public void A_file_that_is_not_really_an_epub_is_explained_in_plain_words()
+    {
+        var dir = _temp.New();
+        var fake = Path.Combine(dir, "其實是圖片.epub");
+        File.WriteAllBytes(fake, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        var shown = new Messages();
+
+        new BatchConverter(TestEnv.Tools()).Run([fake], new ConversionOptions { OutputEpub = true }, shown);
+
+        Assert.Contains("  ✗ 失敗：檔案內容無法解讀，可能已損壞，或不是 EPUB／TXT。詳細原因寫在日誌檔。", shown.Lines);
+    }
+
+    [Fact]
+    public void When_only_the_mobi_step_fails_the_shown_line_still_says_which_files_were_kept()
+    {
+        var shown = new Messages();
+
+        new BatchConverter(TestEnv.ToolsWithKindlegenThatProducesNothing()).Run(
+            [NewBook()], new ConversionOptions { OutputEpub = true, OutputMobi = true }, shown);
+
+        var failure = Assert.Single(shown.Lines, line => line.StartsWith("  ✗ 失敗："));
+        Assert.Contains("已產出的檔案仍保留：", failure);
+        Assert.Contains(".vertical.epub", failure);
+        Assert.DoesNotContain('\n', failure);
+    }
 }

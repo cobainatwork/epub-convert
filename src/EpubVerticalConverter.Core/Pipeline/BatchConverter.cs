@@ -20,12 +20,13 @@ public sealed class BatchConverter
         string? outputDir = null)
     {
         using var log = logFilePath is null ? null : CreateLog(logFilePath);
+        void WriteLog(string message) => log?.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {message}");
 
         // 批次與內層管線的訊息都同時送往 UI 進度與日誌
         var report = new ForwardProgress(message =>
         {
             progress.Report(message);
-            log?.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {message}");
+            WriteLog(message);
         });
 
         // 要 MOBI 卻沒有可用的 kindlegen.exe：開跑前提示一次，整批改為輸出 EPUB，不讓每本書轉完才失敗
@@ -43,7 +44,7 @@ public sealed class BatchConverter
         for (int i = 0; i < inputs.Count; i++)
         {
             report.Report($"[{i + 1}/{inputs.Count}] {Path.GetFileName(inputs[i])}");
-            results.Add(ConvertOne(inputs[i], effectiveOpts, outputDir, claimedOutputs, report));
+            results.Add(ConvertOne(inputs[i], effectiveOpts, outputDir, claimedOutputs, report, logOnly: WriteLog));
         }
 
         var succeeded = results.Count(r => r.Success);
@@ -52,7 +53,9 @@ public sealed class BatchConverter
     }
 
     /// <summary>轉換單一檔案；失敗時回報並回傳失敗結果，不擲例外（批次不因單檔中斷）。</summary>
-    private BatchItemResult ConvertOne(string input, ConversionOptions opts, string? outputDir, HashSet<string> claimedOutputs, IProgress<string> report)
+    /// <param name="logOnly">只寫進日誌檔、不顯示在記錄區的技術細節。</param>
+    private BatchItemResult ConvertOne(string input, ConversionOptions opts, string? outputDir, HashSet<string> claimedOutputs,
+        IProgress<string> report, Action<string> logOnly)
     {
         string? outEpub = null;
         try
@@ -64,7 +67,8 @@ public sealed class BatchConverter
         }
         catch (Exception ex)
         {
-            report.Report($"  ✗ 失敗：{ex.Message}");
+            report.Report($"  ✗ 失敗：{ErrorText.ForUser(ex)}");
+            logOnly($"  詳細原因：{ex}");
             var kept = (ex as PartialConversionException)?.KeptOutputs ?? [];
             // 什麼都沒留下就把檔名還回去，後面的書不必為了一本失敗的書改名
             if (kept.Count == 0 && outEpub is not null) claimedOutputs.Remove(outEpub);

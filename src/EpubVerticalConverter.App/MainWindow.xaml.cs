@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using EpubVerticalConverter.Core.Mobi;
 using EpubVerticalConverter.Core.Pipeline;
 using EpubVerticalConverter.Core.Txt;
 using Microsoft.Win32;
@@ -22,12 +23,13 @@ public partial class MainWindow : Window
         CmbRule.ItemsSource = ConversionRule.All;
         CmbRule.SelectedItem = ConversionRule.Default;
         if (AppSettings.Load(AppSettings.DefaultPath).Choices is { } last) Restore(last);
+        DisableMobiIfUnavailable();
         Closing += (_, _) => SaveChoices();
         // 螢幕工作區比預設視窗矮時（小筆電、高顯示縮放）不要開得比螢幕高，否則下緣會落在螢幕外
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
     }
 
-    /// <summary>還原上次的選項。上次的輸出目錄已不存在時改回「與來源同目錄」。</summary>
+    /// <summary>還原上次的選項。上次的輸出目錄已不存在時改回「與來源檔同一個資料夾」。</summary>
     private void Restore(MainWindowChoices last)
     {
         var o = last.Options;
@@ -49,10 +51,24 @@ public partial class MainWindow : Window
         (AppSettings.Load(AppSettings.DefaultPath) with { Choices = new MainWindowChoices(ReadOptions(), _outputDirOverride) })
             .Save(AppSettings.DefaultPath);
 
+    /// <summary>沒有可用的 kindlegen.exe 時，開啟就停用 MOBI 並寫出原因，不讓使用者轉完才發現。</summary>
+    private void DisableMobiIfUnavailable()
+    {
+        var tools = Tools();
+        if (new MobiExporter(tools.KindleGenExePath, tools.KindleGenSha256).UnavailableReason() is not { } reason) return;
+        ChkMobi.IsChecked = false;
+        ChkMobi.IsEnabled = false;
+        MobiUnavailable.Text = File.Exists(tools.KindleGenExePath)
+            ? "無法使用：kindlegen.exe 不是認得的版本"
+            : "無法使用：程式資料夾裡沒有 kindlegen.exe";
+        MobiUnavailable.ToolTip = reason;
+        MobiUnavailable.Visibility = Visibility.Visible;
+    }
+
     private void SetOutputDir(string? dir)
     {
         _outputDirOverride = dir;
-        OutputDirLabel.Text = dir ?? "與來源同目錄";
+        OutputDirLabel.Text = dir ?? "與來源檔同一個資料夾";
     }
 
     private static string Base => AppContext.BaseDirectory;
@@ -186,7 +202,18 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Log.AppendText("\nStatus：失敗\nRoot Cause：" + ex.Message + "\n");
+            Log.AppendText($"{Environment.NewLine}轉換中斷：{ErrorText.ForUser(ex)}{Environment.NewLine}");
+            // 白話訊息說「詳細原因寫在日誌檔」，這裡就要真的寫進去；寫不進去時直接附上原文
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+                File.AppendAllText(logPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  轉換中斷：{ex}{Environment.NewLine}");
+                Log.AppendText($"日誌：{logPath}{Environment.NewLine}");
+            }
+            catch (Exception logEx) when (logEx is IOException or UnauthorizedAccessException)
+            {
+                Log.AppendText($"（日誌檔寫不進去，原始訊息：{ex.Message}）{Environment.NewLine}");
+            }
         }
         finally { SetConverting(false); }
     }
