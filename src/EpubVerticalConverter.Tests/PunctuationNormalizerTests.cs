@@ -128,6 +128,16 @@ public class PunctuationNormalizerTests
     }
 
     [Fact]
+    public void Pairs_straight_quotes_in_a_blocks_own_text_beside_child_blocks()
+    {
+        Assert.Equal("<div>他說「好」<p>段</p></div>",
+            Run("<div>他說\"好\"<p>段</p></div>", fullWidth: false, tcy: false));
+        // 子區塊前後的文字各自成一個範圍，引號不跨段配對
+        Assert.Equal("<div>他說\"好<p>段</p>\"</div>",
+            Run("<div>他說\"好<p>段</p>\"</div>", fullWidth: false, tcy: false));
+    }
+
+    [Fact]
     public void Odd_count_of_one_quote_kind_keeps_only_that_kind()
     {
         Assert.Equal("<p>「他說'好」</p>", Run("<p>\"他說'好\"</p>", fullWidth: false, tcy: false));
@@ -138,6 +148,12 @@ public class PunctuationNormalizerTests
     {
         Assert.Equal("<p>「don't」與『It's』</p>",
             Run("<p>\"don't\"與'It's'</p>", fullWidth: false, tcy: false));
+    }
+
+    [Fact]
+    public void Decade_apostrophes_are_not_straight_quotes()
+    {
+        Assert.Equal("<p>'80s與'90s</p>", Run("<p>'80s與'90s</p>", fullWidth: false, tcy: false, upright: false));
     }
 
     [Fact]
@@ -163,8 +179,9 @@ public class PunctuationNormalizerTests
     [Fact]
     public void Straight_quote_pairing_is_idempotent()
     {
-        var once = Run("<div><p>\"他說'好'\"</p><p>\"單\"數\"</p></div>");
-        Assert.Equal(once, Run(once));
+        const string expected = "<div><p>「他說『好』」</p><p>\"單\"數\"</p></div>";
+        Assert.Equal(expected, Run("<div><p>\"他說'好'\"</p><p>\"單\"數\"</p></div>"));
+        Assert.Equal(expected, Run(expected));
     }
 
     [Fact]
@@ -242,6 +259,7 @@ public class PunctuationNormalizerTests
     public void Sees_brackets_already_made_fullwidth_as_chinese_neighbors()
     {
         Assert.Equal("見（１）說明", Run("見(1)說明", tcy: false, quotes: false));
+        Assert.Equal("見（１）說明", Run("見（1）說明", fullWidth: false, tcy: false, quotes: false));
     }
 
     [Fact]
@@ -277,6 +295,27 @@ public class PunctuationNormalizerTests
     public void Leaves_other_english_sideways(string text)
     {
         Assert.Equal(text, Run(text, tcy: false));
+    }
+
+    [Theory]
+    [InlineData("<p><b>iPhone</b>15年</p>", "<p><b>iPhone</b>15年</p>")]
+    [InlineData("<p><b>iPhone</b>5代</p>", "<p><b>iPhone</b>5代</p>")]
+    [InlineData("<p>型號X<b>15</b></p>", "<p>型號X<b>15</b></p>")]
+    [InlineData("<p>穿T<b>-shirt</b></p>", "<p>穿T<b>-shirt</b></p>")]
+    [InlineData("<p>第<b>1</b>章</p>", "<p>第<b>１</b>章</p>")]
+    [InlineData("<p>見(<b>1</b>)說明</p>", "<p>見（<b>１</b>）說明</p>")]
+    [InlineData("<p>他說<i>...</i></p>", "<p>他說<i>……</i></p>")]
+    [InlineData("<p>好<i>~</i></p>", "<p>好<i>～</i></p>")]
+    public void Looks_up_neighbors_across_inline_tags(string html, string expected)
+    {
+        Assert.Equal(expected, Run(html));
+    }
+
+    [Fact]
+    public void Paragraph_edges_are_not_neighbors()
+    {
+        // 前一段結尾的中文不是下一段的中文鄰居
+        Assert.Equal("<p>中文</p><p>1 apple</p>", Run("<p>中文</p><p>1 apple</p>"));
     }
 
     [Fact]

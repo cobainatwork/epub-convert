@@ -321,18 +321,4 @@ public class TxtPipelineTests : IDisposable
         Assert.DoesNotContain(zip.Entries, e => e.FullName.EndsWith("vertical.css"));
         Assert.Contains("text-indent: 2em", new StreamReader(zip.Entries.Single(e => e.FullName.EndsWith("base.css")).Open()).ReadToEnd());
     }
-
-    [Theory]
-    [InlineData(true, "共１２３４５人，第１名，Ａ級ＮＢＡ球員。")]
-    [InlineData(false, "共12345人，第1名，A級NBA球員。")]   // 橫排不套用英數字直立
-    public void Upright_alphanumerics_appear_in_chapters_only_in_vertical_layout(bool vertical, string expected)
-    {
-        var (zip, _) = Convert(new ConversionOptions { OutputEpub = true, OutputMobi = false, Vertical = vertical },
-            "第一章 起\n共12345人，第1名，A級NBA球員。\n");
-        using var _ = zip;
-
-        var opfEntry = zip.Entries.Single(e => e.FullName.EndsWith(".opf")).FullName;
-        var chapter = ChaptersInSpineOrder(zip, opfEntry).Last();
-        Assert.Equal([expected], chapter.Descendants(Xhtml + "p").Select(p => p.Value));
-    }
 }

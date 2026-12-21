@@ -3,38 +3,47 @@ using AngleSharp.Dom;
 
 namespace EpubVerticalConverter.Core.Convert;
 
-/// <summary>把文字節點中連續 2–4 位數字以 &lt;span class="tcy"&gt; 包裹（縱中橫）。</summary>
+/// <summary>把連續 2–4 位數字以 &lt;span class="tcy"&gt; 包裹（縱中橫）。</summary>
 internal static class DigitWrapper
 {
-    // 緊鄰任何 ASCII 可見字元（U+0021–U+007E）就不包：12:30、iPhone15、UTF-16 都不是獨立的數字
-    private static readonly Regex Run = new(@"(?<![\d\x21-\x7E])\d{2,4}(?![\d\x21-\x7E])", RegexOptions.Compiled);
+    // \d 也比對全形數字，前後不可再接 \d，否則５位全形數字會被切出前４位
+    private static readonly Regex Run = TextScopes.Standalone(@"(?<!\d)\d{2,4}(?!\d)");
 
     private const string TcyClass = "tcy";
 
-    public static void Wrap(IText text)
+    /// <summary>在整個範圍上找數字串，才看得到相鄰文字節點的字元；跨越兩個文字節點的數字串不包。</summary>
+    public static void Wrap(List<IText> scope)
     {
-        // 已轉換過的書再轉一次時，不可把已包好的數字再包一層
-        if (IsAlreadyWrapped(text)) return;
+        var matches = Run.Matches(TextScopes.Join(scope));
+        int start = 0;
+        foreach (var text in scope)
+        {
+            int end = start + text.TextContent.Length;
+            var inside = matches.Where(m => m.Index >= start && m.Index + m.Length <= end)
+                .Select(m => (Index: m.Index - start, m.Length)).ToList();
+            // 已轉換過的書再轉一次時，不可把已包好的數字再包一層
+            if (inside.Count > 0 && !IsAlreadyWrapped(text)) WrapRuns(text, inside);
+            start = end;
+        }
+    }
 
+    private static void WrapRuns(IText text, List<(int Index, int Length)> runs)
+    {
         var s = text.TextContent;
-        var matches = Run.Matches(s);
-        if (matches.Count == 0) return;
-
         var doc = text.Owner!;
-        var parent = text.Parent!;
         var frag = doc.CreateDocumentFragment();
         int pos = 0;
-        foreach (Match m in matches)
+        foreach (var (index, length) in runs)
         {
-            if (m.Index > pos)
-                frag.AppendChild(doc.CreateTextNode(s[pos..m.Index]));
-            frag.AppendChild(CreateTcySpan(doc, m.Value));
-            pos = m.Index + m.Length;
+            if (index > pos)
+                frag.AppendChild(doc.CreateTextNode(s[pos..index]));
+            frag.AppendChild(CreateTcySpan(doc, s.Substring(index, length)));
+            pos = index + length;
         }
         if (pos < s.Length)
             frag.AppendChild(doc.CreateTextNode(s[pos..]));
 
-        parent.ReplaceChild(frag, text);
+        text.Parent!.ReplaceChild(frag, text);
     }
 
     // 往上找任一層：<span class="tcy"><b>2024</b></span> 也算已包好

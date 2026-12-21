@@ -1,5 +1,4 @@
-using System.Text;
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 
 namespace EpubVerticalConverter.Core.Convert;
@@ -13,9 +12,9 @@ public sealed class PunctuationNormalizer
         [';'] = '；', ['('] = '（', [')'] = '）', ['.'] = '。',
     };
 
-    // 只比對半形數字；緊鄰任何 ASCII 可見字元（3.14、X5、UTF-8）就不是獨立的數字
-    private static readonly Regex UprightDigitRun = new(@"(?<![\x21-\x7E])[0-9]+(?![\x21-\x7E])", RegexOptions.Compiled);
-    private static readonly Regex UprightLetterRun = new(@"(?<![\x21-\x7E])[A-Za-z]+(?![\x21-\x7E])", RegexOptions.Compiled);
+    // 只比對半形數字與字母
+    private static readonly Regex UprightDigitRun = TextScopes.Standalone("[0-9]+");
+    private static readonly Regex UprightLetterRun = TextScopes.Standalone("[A-Za-z]+");
 
     private readonly bool _fullWidth, _tcy, _quotes, _upright;
 
@@ -29,54 +28,42 @@ public sealed class PunctuationNormalizer
 
     public void Normalize(INode root)
     {
-        // 直引號要看整個段落才能配對，先於逐文字節點的轉換
-        if (_quotes) StraightQuotePairer.Pair(root);
-        // 單次走訪：先轉換該文字節點，再（直排時）做縱中橫包裹。
-        // CollectTextNodes 取的是快照，Wrap 的 ReplaceChild 不影響快照中其他葉節點。
-        foreach (var text in CollectTextNodes(root))
+        // 範圍清單是快照，Wrap 的 ReplaceChild 不影響其他文字節點。
+        // 每一步都把整個範圍串起來處理，鄰居才看得到相鄰文字節點（<b>、<i> 等）的字元；
+        // 後一步看的是前一步處理過的文字，例如 (1) 的括號先轉全形，1 才有中文鄰居。
+        foreach (var scope in TextScopes.Of(root))
         {
-            text.TextContent = TransformText(text.TextContent);
-            if (_upright) text.TextContent = MakeLettersUpright(MakeDigitsUpright(text.TextContent));
-            if (_tcy) DigitWrapper.Wrap(text);
+            if (_quotes) StraightQuotePairer.Pair(scope);
+            if (_quotes || _fullWidth) Rewrite(scope, TransformText);
+            if (_upright) Rewrite(scope, s => MakeLettersUpright(MakeDigitsUpright(s)).ToCharArray());
+            if (_tcy) DigitWrapper.Wrap(scope);
         }
     }
 
-    internal static List<IText> CollectTextNodes(INode node)
-    {
-        var list = new List<IText>();
-        void Recurse(INode n)
-        {
-            foreach (var c in n.ChildNodes)
-            {
-                if (c is IText t) list.Add(t);
-                else if (c is IElement e && !TextConverter.IsNonProseElement(e))
-                    Recurse(c);
-            }
-        }
-        Recurse(node);
-        return list;
-    }
+    private static void Rewrite(List<IText> scope, Func<string, char[]> transform) =>
+        TextScopes.WriteBack(scope, transform(TextScopes.Join(scope)));
 
-    private string TransformText(string s)
+    // 一字換一字，判斷鄰居時看原文（不看已轉過的前一字）；變短的整串用刪除記號補足長度
+    private char[] TransformText(string s)
     {
-        var sb = new StringBuilder(s.Length);
+        var result = s.ToCharArray();
         for (int i = 0; i < s.Length; i++)
         {
             char c = s[i];
             char? prev = i > 0 ? s[i - 1] : (char?)null;
             char? next = i + 1 < s.Length ? s[i + 1] : (char?)null;
 
-            if (_quotes && TryQuote(c, prev, next, out char q)) { sb.Append(q); continue; }
+            if (_quotes && TryQuote(c, prev, next, out char q)) { result[i] = q; continue; }
             if (_fullWidth && TryReplaceRun(s, i, out string? run, out int runEnd))
             {
-                sb.Append(run);
+                for (int k = i; k < runEnd; k++)
+                    result[k] = k - i < run!.Length ? run[k - i] : TextScopes.Removed;
                 i = runEnd - 1;
                 continue;
             }
-            if (_fullWidth && TryFullWidth(c, prev, next, out char f)) { sb.Append(f); continue; }
-            sb.Append(c);
+            if (_fullWidth && TryFullWidth(c, prev, next, out char f)) result[i] = f;
         }
-        return sb.ToString();
+        return result;
     }
 
     private static bool TryQuote(char c, char? prev, char? next, out char result)

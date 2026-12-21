@@ -79,7 +79,6 @@ public sealed record AppSettings(
 public sealed record MainWindowChoices(ConversionOptions Options, string? OutputDir)
 {
     private const string NoConversion = "none";
-    private const string UprightKey = "uprightAlphanumerics";
 
     internal JsonObject ToJson() => new()
     {
@@ -91,7 +90,7 @@ public sealed record MainWindowChoices(ConversionOptions Options, string? Output
         ["fullWidthPunctuation"] = Options.FullWidthPunctuation,
         ["tcyDigits"] = Options.TcyDigits,
         ["normalizeQuotes"] = Options.NormalizeQuotes,
-        [UprightKey] = Options.UprightAlphanumerics,
+        ["uprightAlphanumerics"] = Options.UprightAlphanumerics,
         ["outputDir"] = OutputDir,
     };
 
@@ -119,7 +118,7 @@ public sealed record MainWindowChoices(ConversionOptions Options, string? Output
             || Flag("fullWidthPunctuation") is not { } fullWidth || Flag("tcyDigits") is not { } tcy
             || Flag("normalizeQuotes") is not { } quotes || font is not { } chosenFont || rule is null)
             return null;
-        var upright = json.TryGetProperty(UprightKey, out _) ? Flag(UprightKey) : new ConversionOptions().UprightAlphanumerics;
+        var upright = json.TryGetProperty("uprightAlphanumerics", out _) ? Flag("uprightAlphanumerics") : new ConversionOptions().UprightAlphanumerics;
         if (upright is null) return null;
 
         var options = new ConversionOptions

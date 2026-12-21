@@ -34,6 +34,23 @@ public class PipelineIntegrationTests
         Assert.Contains("vertical.css", html);   // 內文實際引用直排樣式（管線單次解析時注入）
     }
 
+    [Theory]
+    [InlineData(true, "他說「共１２３４５人，第１名，Ａ級ＮＢＡ球員」。")]
+    [InlineData(false, "他說「共12345人，第1名，A級NBA球員」。")]   // 橫排不套用英數字直立，引號照轉
+    public void Txt_chapter_gets_corner_quotes_and_upright_alphanumerics_only_in_vertical(bool vertical, string expected)
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var txt = Path.Combine(dir, "小說.txt");
+        File.WriteAllText(txt, "第一章 起\n他說\"共12345人，第1名，A級NBA球員\"。\n");
+        var outEpub = Path.Combine(dir, "out.epub");
+        new ConversionPipeline(TestEnv.Tools()).Run(txt, outEpub, EpubOnly with { Vertical = vertical }, new Progress<string>(_ => { }));
+
+        using var zip = ZipFile.OpenRead(outEpub);
+        var chapters = string.Concat(zip.Entries.Where(e => e.FullName.EndsWith(".xhtml")).Select(e => ReadEntry(zip, e.FullName)));
+        Assert.Contains($"<p>{expected}</p>", chapters);
+        if (!vertical) Assert.DoesNotContain("１", chapters);
+    }
+
     [Fact]
     public void Book_whose_chapter_points_outside_itself_fails_and_leaves_that_file_untouched()
     {

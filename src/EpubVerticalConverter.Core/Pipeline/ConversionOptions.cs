@@ -15,7 +15,7 @@ public sealed record ConversionOptions
     public bool FullWidthPunctuation { get; init; } = true;
     public bool TcyDigits { get; init; } = true;
     public bool NormalizeQuotes { get; init; } = true;
-    /// <summary>英數字直立：中文旁的 1 位與 5 位以上數字轉全形。只在直排套用。</summary>
+    /// <summary>英數字直立：中文旁的 1 位與 5 位以上數字、單一字母與 2–3 字母的大寫縮寫轉全形。只在直排套用。</summary>
     public bool UprightAlphanumerics { get; init; } = true;
     /// <summary>TXT 過短章節的門檻（字），只影響記錄區的問題數；由 App 從設定檔讀入。</summary>
     public int ShortChapterThreshold { get; init; } = Txt.ChapterIssues.DefaultShortThreshold;
