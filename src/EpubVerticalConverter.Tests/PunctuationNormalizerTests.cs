@@ -90,4 +90,36 @@ public class PunctuationNormalizerTests
         Assert.Equal("3.14", Run("3.14", fullWidth:false, quotes:false));
         Assert.Equal("1,000", Run("1,000", fullWidth:false, quotes:false));
     }
+
+    [Fact]
+    public void Converts_dot_runs_next_to_cjk_to_ellipsis()
+    {
+        Assert.Equal("好……", Run("好...", tcy:false, quotes:false));
+        Assert.Equal("好……", Run("好......", tcy:false, quotes:false));
+    }
+
+    [Fact]
+    public void Converts_tilde_runs_next_to_cjk_as_a_whole()
+    {
+        Assert.Equal("好～", Run("好~", tcy:false, quotes:false));
+        Assert.Equal("你好～～", Run("你好~~", tcy:false, quotes:false));
+    }
+
+    [Fact]
+    public void Keeps_dots_and_tildes_in_english()
+    {
+        Assert.Equal("Wait... what", Run("Wait... what", tcy:false, quotes:false));
+        Assert.Equal("Hello world...", Run("Hello world...", tcy:false, quotes:false));
+        Assert.Equal("about ~5 km", Run("about ~5 km", tcy:false, quotes:false));
+        // 段落開頭、結尾不算中文鄰居；第一個非空格字元是英文
+        Assert.Equal("中文 Hello world...", Run("中文 Hello world...", tcy:false, quotes:false));
+    }
+
+    [Fact]
+    public void Ellipsis_and_tilde_need_fullwidth_option_and_are_stable()
+    {
+        Assert.Equal("好...你好~", Run("好...你好~", fullWidth:false, tcy:false, quotes:false));
+        Assert.Equal("好……你好～～", Run("好……你好～～", tcy:false, quotes:false));
+        Assert.Equal("3.14", Run("3.14", tcy:false, quotes:false));
+    }
 }
