@@ -16,10 +16,15 @@ public sealed record AppSettings(
     public const int MaxShortChapterThreshold = 100_000;
     private const string ThresholdKey = "shortChapterThreshold";
     private const string ChoicesKey = "choices";
+    private const string PathOverrideVariable = "EPUBVC_SETTINGS_PATH";
 
-    /// <summary>%LocalAppData%\EpubVerticalConverter\settings.json。</summary>
-    public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EpubVerticalConverter", "settings.json");
+    /// <summary>
+    /// %LocalAppData%\EpubVerticalConverter\settings.json；設了環境變數 EPUBVC_SETTINGS_PATH 時改用它，
+    /// 讓版面檢查腳本不寫入真正的設定檔。
+    /// </summary>
+    public static string DefaultPath => Environment.GetEnvironmentVariable(PathOverrideVariable) is { Length: > 0 } overridden
+        ? overridden
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EpubVerticalConverter", "settings.json");
 
     /// <summary>讀不到、損壞或值不合法時用預設值，不讓程式失敗。</summary>
     public static AppSettings Load(string path)
