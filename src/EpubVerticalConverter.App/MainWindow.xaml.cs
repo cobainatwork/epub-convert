@@ -3,7 +3,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using EpubVerticalConverter.Core.Mobi;
 using EpubVerticalConverter.Core.Pipeline;
 using EpubVerticalConverter.Core.Txt;
 using Microsoft.Win32;
@@ -21,18 +20,16 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         CmbRule.ItemsSource = ConversionRule.All;
-        CmbRule.SelectedItem = ConversionRule.Default;
-        if (AppSettings.Load(AppSettings.DefaultPath).Choices is { } last) Restore(last);
-        DisableMobiIfUnavailable();
+        ApplyForm(MainWindowForm.Open(AppSettings.DefaultPath, Tools()));
         Closing += (_, _) => SaveChoices();
         // 螢幕工作區比預設視窗矮時（小筆電、高顯示縮放）不要開得比螢幕高，否則下緣會落在螢幕外
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
     }
 
-    /// <summary>還原上次的選項。上次的輸出目錄已不存在時改回「與來源檔同一個資料夾」。</summary>
-    private void Restore(MainWindowChoices last)
+    /// <summary>把選項表單開啟時的狀態對應到控制項。</summary>
+    private void ApplyForm(MainWindowForm form)
     {
-        var o = last.Options;
+        var o = form.Options;
         ChkEpub.IsChecked = o.OutputEpub;
         ChkMobi.IsChecked = o.OutputMobi;
         CmbRule.SelectedItem = ConversionRule.All.First(r => r.OpenCcConfig == o.OpenCcConfig);
@@ -43,29 +40,17 @@ public partial class MainWindow : Window
         ChkTcy.IsChecked = o.TcyDigits;
         ChkUpright.IsChecked = o.UprightAlphanumerics;
         ChkQuotes.IsChecked = o.NormalizeQuotes;
-        if (Directory.Exists(last.OutputDir)) SetOutputDir(last.OutputDir);
+        SetOutputDir(form.OutputDir);
+        if (form.MobiNotice is { } mobi)
+        {
+            ChkMobi.IsEnabled = false;
+            MobiUnavailable.Text = mobi.Label;
+            MobiUnavailable.ToolTip = mobi.Reason;
+            MobiUnavailable.Visibility = Visibility.Visible;
+        }
     }
 
-    /// <summary>記下目前的選項，下次開啟時還原。寫不進去就算了，不打擾使用者。</summary>
-    private void SaveChoices() =>
-        (AppSettings.Load(AppSettings.DefaultPath) with { Choices = new MainWindowChoices(ReadOptions(), _outputDirOverride) })
-            .Save(AppSettings.DefaultPath);
-
-    /// <summary>沒有可用的 kindlegen.exe 時，開啟就停用 MOBI 並寫出原因，不讓使用者轉完才發現。</summary>
-    private void DisableMobiIfUnavailable()
-    {
-        var tools = Tools();
-        if (new MobiExporter(tools.KindleGenExePath, tools.KindleGenSha256).UnavailableReason() is not { } reason) return;
-        // 上次只勾 MOBI 時改勾 EPUB，和轉換時「改為輸出 EPUB」一致，不讓兩個都沒勾
-        if (ChkMobi.IsChecked == true) ChkEpub.IsChecked = true;
-        ChkMobi.IsChecked = false;
-        ChkMobi.IsEnabled = false;
-        MobiUnavailable.Text = File.Exists(tools.KindleGenExePath)
-            ? "無法使用：kindlegen.exe 不是認得的版本"
-            : "無法使用：程式資料夾裡沒有 kindlegen.exe";
-        MobiUnavailable.ToolTip = reason;
-        MobiUnavailable.Visibility = Visibility.Visible;
-    }
+    private void SaveChoices() => MainWindowForm.Remember(AppSettings.DefaultPath, ReadOptions(), _outputDirOverride);
 
     private void SetOutputDir(string? dir)
     {
@@ -178,12 +163,10 @@ public partial class MainWindow : Window
     private async void OnConvert(object s, RoutedEventArgs e)
     {
         if (_inputs.Count == 0) return;
-        var opts = ReadOptions();
-        if (!opts.HasOutput)
+        if (MainWindowForm.PrepareConversion(AppSettings.DefaultPath, ReadOptions(), _outputDirOverride) is not { } opts)
         {
             MessageBox.Show("請至少選一種輸出格式（EPUB 或 MOBI）。"); return;
         }
-        SaveChoices();   // 轉換中途關掉或當掉也留得住這次的選項
         SetConverting(true);
         BtnOpenFolder.IsEnabled = false;   // 這一輪有產出才重新啟用，避免開到上一輪的資料夾
         Log.Clear();
@@ -237,7 +220,6 @@ public partial class MainWindow : Window
         TcyDigits = ChkTcy.IsChecked == true,
         UprightAlphanumerics = ChkUpright.IsChecked == true,
         NormalizeQuotes = ChkQuotes.IsChecked == true,
-        ShortChapterThreshold = AppSettings.Load(AppSettings.DefaultPath).ShortChapterThreshold,
     };
 
     private void OnOpenFolder(object s, RoutedEventArgs e)

@@ -36,7 +36,7 @@ public sealed class BatchConverter
         var mobiSkipped = mobiUnavailableReason is not null;
         if (mobiSkipped)
             report.Report($"提示：{mobiUnavailableReason}。這次不產生 MOBI，改為輸出 EPUB。");
-        var effectiveOpts = mobiSkipped ? opts with { OutputEpub = true, OutputMobi = false } : opts;
+        var effectiveOpts = opts.WithMobiAvailability(mobiUnavailableReason is null);
 
         var results = new List<BatchItemResult>(inputs.Count);
         // 這一批已分配出去的 EPUB 路徑。Windows 檔名不分大小寫，比對也不分

@@ -40,6 +40,10 @@ public sealed record ConversionOptions
 
     /// <summary>這次轉換是否實際套用英數字直立。</summary>
     public bool AppliesUprightAlphanumerics => UprightAlphanumericsAvailable && UprightAlphanumerics;
+
+    /// <summary>要 MOBI 但不能用時改成只輸出 EPUB，不讓兩種格式都沒有；主視窗開啟時與批次轉換開跑前共用這一條。</summary>
+    public ConversionOptions WithMobiAvailability(bool mobiAvailable) =>
+        OutputMobi && !mobiAvailable ? this with { OutputEpub = true, OutputMobi = false } : this;
 }
 
 /// <summary>

@@ -34,6 +34,18 @@ public class ConversionOptionsTests
         => Assert.Equal(expected, new ConversionOptions { Vertical = vertical, UprightAlphanumerics = upright }.AppliesUprightAlphanumerics);
 
     [Theory]
+    [InlineData(true, true, false, true)]    // 要 MOBI、能用：照舊
+    [InlineData(true, false, true, false)]   // 要 MOBI、不能用：改成只輸出 EPUB
+    [InlineData(false, true, false, false)]  // 不要 MOBI：能不能用都不動
+    [InlineData(false, false, false, false)]
+    public void Wanting_mobi_when_it_is_unavailable_falls_back_to_epub_only(bool wantMobi, bool mobiAvailable, bool expectedEpub, bool expectedMobi)
+    {
+        var chosen = new ConversionOptions { OutputEpub = false, OutputMobi = wantMobi };
+        var effective = chosen.WithMobiAvailability(mobiAvailable);
+        Assert.Equal((expectedEpub, expectedMobi), (effective.OutputEpub, effective.OutputMobi));
+    }
+
+    [Theory]
     [InlineData(true, true, true)]
     [InlineData(true, false, false)]
     [InlineData(false, true, false)]   // 橫排時即使勾了縱中橫也不套用
