@@ -40,11 +40,21 @@ public class AppSettingsTests : IDisposable
         Assert.Equal(500, AppSettings.Load(path).ShortChapterThreshold);
     }
 
+    private static string RealSettingsPath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EpubVerticalConverter", "settings.json");
+
+    [Fact]
+    public void During_tests_the_default_settings_path_never_points_at_the_real_settings_file()
+    {
+        Assert.NotEqual(RealSettingsPath, AppSettings.DefaultPath);
+        Assert.StartsWith(Path.GetTempPath(), AppSettings.DefaultPath);
+    }
+
     [Fact]
     public void The_settings_path_can_be_redirected_by_an_environment_variable()
     {
         var path = SettingsPath();
-        Environment.SetEnvironmentVariable("EPUBVC_SETTINGS_PATH", path);
+        Environment.SetEnvironmentVariable(SettingsIsolation.Variable, path);
         try
         {
             Assert.Equal(path, AppSettings.DefaultPath);    // 先確認，失敗時才不會寫到真正的設定檔
@@ -55,18 +65,23 @@ public class AppSettingsTests : IDisposable
         }
         finally
         {
-            Environment.SetEnvironmentVariable("EPUBVC_SETTINGS_PATH", null);
+            SettingsIsolation.Restore();
         }
     }
 
     [Fact]
     public void Without_the_environment_variable_the_settings_live_in_local_app_data()
     {
-        Assert.Null(Environment.GetEnvironmentVariable("EPUBVC_SETTINGS_PATH"));
-
-        Assert.Equal(
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EpubVerticalConverter", "settings.json"),
-            AppSettings.DefaultPath);
+        // 只比對路徑字串，不讀寫檔案
+        Environment.SetEnvironmentVariable(SettingsIsolation.Variable, null);
+        try
+        {
+            Assert.Equal(RealSettingsPath, AppSettings.DefaultPath);
+        }
+        finally
+        {
+            SettingsIsolation.Restore();
+        }
     }
 
     private static readonly MainWindowChoices NonDefaultChoices = new(

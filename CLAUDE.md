@@ -20,4 +20,6 @@ single-context：repo 根目錄一份 `GLOSSARY.md`，決策紀錄放 `docs/adr/
 - `pwsh tools\layout-check.ps1 -Height 650`：模擬矮螢幕，下方控制項必須能捲動到達。
 - `pwsh tools\layout-check.ps1 -Height 1000,900`：較高的視窗必須有較高的記錄區，縮回後版面仍須完整。
 
-腳本無法把文字塞進唯讀的記錄區。記錄區塞滿文字時不可把下方按鈕擠出視窗，這項要手動驗，做法寫在腳本開頭的註解。
+記錄區塞滿文字時不可把下方按鈕擠出視窗：腳本塞不了文字進記錄區，這項由 agent 自己驗（暫時改 XAML 後重跑上面三種），做法寫在腳本開頭的註解。使用者不寫程式，不交給他。
+
+要親眼看畫面（文字、按鈕、停用狀態），用 `pwsh tools\screenshot.ps1 -Out <png>` 截主視窗，用法寫在腳本開頭。兩支腳本都把設定檔導到暫存位置，不會寫到使用者真正的 settings.json。
