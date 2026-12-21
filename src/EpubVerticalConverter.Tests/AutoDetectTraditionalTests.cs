@@ -7,7 +7,7 @@ using static EpubVerticalConverter.Tests.TestData.MinimalEpub;
 
 /// <summary>
 /// 自動判斷原文簡繁（規格 2026-12-21-auto-detect-traditional-design）：判斷為繁體的書不做簡轉繁。
-/// 每段測試文字的簡繁專用字合計都在 50 次以上（低於下限的案例除外），否則落入「照選用規則轉換」，測不到判斷。
+/// 每段測試文字的簡繁專用字合計都在 50 次以上（低於下限的案例除外），否則落入「照使用者選的轉換規則轉換」，測不到判斷。
 /// </summary>
 public class AutoDetectTraditionalTests : IDisposable
 {
@@ -16,10 +16,12 @@ public class AutoDetectTraditionalTests : IDisposable
 
     private const string DetectedLine = "  原文判斷為繁體，不做簡轉繁（標點與直排照常）。";
 
-    // 每句繁體專用字二十多次、簡體專用字（后、里、干）3 次；兩句合計超過 50 次，繁體佔八成以上
+    // 每句繁體專用字 22 次、簡體專用字（后、里、干）3 次；三句合計 75 次，繁體佔八成以上
     private const string TraditionalSentence = "機械系的學生說，皇后與鄰里之間的事，我們不應該干涉。這個問題還需要經過討論，才能決定該怎麼處理。";
-    private const string TraditionalBody = "<p>" + TraditionalSentence + "</p><p>" + TraditionalSentence + "</p>";
-    private const string TraditionalTxt = "第一章 開始\n" + TraditionalSentence + "\n" + TraditionalSentence + "\n";
+    private const string TraditionalBody =
+        "<p>" + TraditionalSentence + "</p><p>" + TraditionalSentence + "</p><p>" + TraditionalSentence + "</p>";
+    private const string TraditionalTxt =
+        "第一章 開始\n" + TraditionalSentence + "\n" + TraditionalSentence + "\n" + TraditionalSentence + "\n";
 
     // 簡體專用字每句約 22 次，三句超過 50 次
     private const string SimplifiedSentence = "机械学院的学生说，这件事我们不应该干涉。这个问题还需要经过讨论，才能决定该怎么处理。";
@@ -58,7 +60,7 @@ public class AutoDetectTraditionalTests : IDisposable
     [Fact]
     public void Traditional_book_does_not_open_the_selected_rule()
     {
-        // 選用規則的設定檔不存在：一旦開啟就會失敗，轉換成功即表示沒有開啟（例如不載入 jieba 詞庫）
+        // 使用者選的轉換規則，其設定檔不存在：一旦開啟就會失敗，轉換成功即表示沒有開啟（例如不載入 jieba 詞庫）
         var (html, _) = ConvertEpub(TraditionalBody, EpubOnly with { OpenCcConfig = "不存在的規則.json" });
 
         Assert.Contains("機械系的學生說", html);

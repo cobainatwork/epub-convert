@@ -110,7 +110,7 @@ public sealed class ConversionPipeline
 
     /// <summary>
     /// 這本書實際要用的設定檔名：原文判斷為繁體時改為不轉換（null），整本書（內文、目錄、metadata、CSS）都套用。
-    /// 使用者選了不轉換就不判斷。判斷在開啟轉換器之前，繁體書不必載入選用規則的字表（例如 jieba 詞庫）。
+    /// 使用者選了不轉換就不判斷。判斷在開啟轉換器之前，繁體書不必載入使用者選的轉換規則的字表（例如 jieba 詞庫）。
     /// </summary>
     private string? EffectiveOpenCcConfig(EpubPackage pkg, string? selectedConfig, IProgress<string> progress)
     {
